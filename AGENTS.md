@@ -10,4 +10,4 @@ Use [docs/PROTOTYPE_SPEC.md](docs/PROTOTYPE_SPEC.md) for feature requirements.
 - `npm ci` installs dependencies. `npm run dev` starts the frontend and backend at `http://localhost:5173/`.
 - `npm run build` type-checks and bundles the app. `npm start` serves that build locally.
 - `npm run data:generate` regenerates the synthetic fixtures. Restart the app to load regenerated data. Use the same `DEMO_DATE` for generation and startup when overriding the default.
-- Category edits are stored in `data/demo-state.sqlite`. Verify the app with the relevant browser demo in [docs/PLAN.md](docs/PLAN.md).
+- Category edits, plans, preferences and conversations are stored in `data/demo-state.sqlite`. Verify the app with the relevant browser demo in [docs/PLAN.md](docs/PLAN.md).

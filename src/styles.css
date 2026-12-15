@@ -210,12 +210,12 @@ input::placeholder { color: #627368; opacity: 1; }
   margin-top: 18px;
   padding: 12px;
   color: var(--emerald);
-  background: var(--white);
-  border: 1px solid var(--stroke);
+  background: #eef2e8;
+  border: 1px solid #d6dfcf;
   border-radius: 12px;
   text-align: left;
 }
-.ask-tile:hover { border-color: #9aaf99; }
+.ask-tile:hover { background: #e7eddf; border-color: #9aaf99; }
 .assistant-icon {
   width: 43px;
   height: 43px;
@@ -227,8 +227,9 @@ input::placeholder { color: #627368; opacity: 1; }
   border-radius: 50%;
 }
 .ask-tile-copy { flex: 1; display: grid; gap: 3px; }
-.ask-tile-copy strong { font-size: 14px; }
-.ask-tile-copy span { color: var(--muted); font-size: 12px; }
+.ask-tile-copy strong { font-size: 16px; }
+.assistant-identity { display: flex; align-items: center; gap: 11px; }
+.assistant-label { color: var(--muted); font-size: 11px; font-weight: 680; letter-spacing: .04em; }
 
 .bottom-nav {
   display: grid;

@@ -24,5 +24,5 @@
 .plan-card.offer { background: #ede7d4; border-color: #ded1b3; }
 .plan-card .advice { background: #e6eee3; padding: 11px; border-radius: 8px; }
 .plan-card dt { text-transform: capitalize; }
-.bottom-nav a[href="#/noura"] { background: var(--emerald); color: var(--white); }
-.bottom-nav a[href="#/noura"] svg { color: var(--gold); }
+.bottom-nav .noura-tab { background: var(--emerald); color: var(--white); }
+.bottom-nav .noura-tab svg { color: var(--gold); }

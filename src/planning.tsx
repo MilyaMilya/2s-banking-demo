@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronRight, Plus, Target, Wallet } from 'lucide-react';
+import { ChevronRight, Plus, Sparkles, Target, Wallet } from 'lucide-react';
 import { categoryNames, type Category } from '../shared/categories';
 import type { Budget, Goal, Planning, Change, Insight, Settings } from '../shared/planning';
 import { products } from '../shared/products';
+import { DemoSettings } from './chat';
 import { errorMessage, sendJson, useRead } from './api';
 import { aed, dayLabel, PageHeading, rangeLabel, ReadStatus } from './ledger-ui';
 import { href } from './navigation';
@@ -72,6 +73,7 @@ function Advice({ id }: { id: string }) {
   }
   return <>
     <button type="button" className="text-link" disabled={pending} onClick={ask}>
+      <Sparkles size={15} aria-hidden="true" />
       {pending ? 'Checking…' : 'Ask Noura for a suggested budget'}
     </button>
     {message && <p className="advice" role="status">{message}</p>}
@@ -108,6 +110,7 @@ function Plan({ data, save }: { data: Planning; save: Save }) {
         {data.history && <a className="text-link" href={href('activity', { ...data.history, scope: 'spending', category: item.category ?? undefined })}>Past months</a>}
       </div>
       <Advice id={item.id} />
+      <a className="text-link" href={href('noura', { budgetId: item.id })}>Open budget in chat</a>
       {actions({ kind: 'budget', value: item })}
     </article>)}
     <div className="section-title"><h2><Target size={18} />Savings goals</h2>
@@ -124,6 +127,7 @@ function Plan({ data, save }: { data: Planning; save: Save }) {
         <p>{item.feasible === null ? 'Feasibility unavailable' : item.feasible ? 'Within your average monthly surplus' : 'Above your average monthly surplus'}</p>
         <p>Estimated completion · {item.projected ? dayLabel(item.projected) : 'Unavailable'}</p>
       </>}
+      <a className="text-link" href={href('noura', { goalId: item.id })}>Ask Noura about this goal</a>
       {actions({ kind: 'goal', value: item })}
     </article>)}
     {data.history && data.monthlySurplus !== null && <p className="muted-copy">
@@ -148,7 +152,7 @@ function Offer({ save }: { save: Save }) {
   const product = products.find(item => item.id === id);
   if (!product) return null;
   return <article className="ledger-panel plan-card offer">
-    <small>Suggested product · Illustrative</small>
+    <small>Suggested by Noura · Illustrative</small>
     <h3>{product.name}</h3><p>{product.copy}</p>
     <a href={href('product', { id: product.id })} className="text-link">View product <ChevronRight size={15} /></a>
     <div className="plan-actions">
@@ -173,7 +177,7 @@ function InsightCard({ item, save }: { item: Insight; save: Save }) {
     <small>{rangeLabel(item.range)}</small><h3>{item.title}</h3><p>{item.explanation}</p>
     <a className="text-link" href={href('activity', { ...item.range, scope: item.type === 'subscriptions' ? 'recurring' : 'spending', category: item.category })}>{item.nextStep} <ChevronRight size={14} /></a>
     <div className="plan-actions">
-      <a className="text-link" href={href('noura')}>Ask Noura</a>
+      <a className="text-link" href={href('noura', { insightId: item.id })}>Ask Noura</a>
       <button className="text-link" onClick={() => save({ action: 'dismiss', id: item.id })}>Dismiss insight</button>
     </div>
   </article>;
@@ -190,6 +194,7 @@ export function Catalogue({ id }: { id?: string }) {
           <div key={key}><dt>{key}</dt><dd>{product[key]}</dd></div>)}
       </dl>
       <small>{product.disclaimer}</small>
+      <a className="text-link" href={href('noura', { productId: product.id })}>Ask Noura about this product</a>
     </article>
   </>;
   return <>
@@ -200,7 +205,11 @@ export function Catalogue({ id }: { id?: string }) {
   </>;
 }
 
-export function PlanningView({ view, name }: { view: string; name: string }) {
+export function PlanningView({ view, customer, onBalancePreference }: {
+  view: string;
+  customer: { name: string; contact: string };
+  onBalancePreference?: (hidden: boolean) => void;
+}) {
   const { data, reload, error } = useRead<Planning>('/api/plan');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -223,6 +232,9 @@ export function PlanningView({ view, name }: { view: string; name: string }) {
     if (change.action === 'preferences') setPendingSettings(change.item);
     try {
       await sendJson('/api/plan', 'PATCH', { revision, change });
+      if (change.action === 'preferences' && change.item.hideHomeBalances !== data?.settings.hideHomeBalances) {
+        onBalancePreference?.(change.item.hideHomeBalances ?? false);
+      }
       setNotice(change.action === 'feedback' ? 'Feedback saved.' : 'Changes saved.');
       reload();
       return true;
@@ -236,14 +248,20 @@ export function PlanningView({ view, name }: { view: string; name: string }) {
   }
   const first = data.budgets[0];
   const goal = data.goals[0];
+  const insightsView = view === 'insights';
   return <fieldset disabled={busy} className="planning">
-    {view !== 'home' && <PageHeading title={view === 'plan' ? 'Plan' : view === 'profile' ? 'Profile' : 'Insights'}
-      back={view === 'insights' ? href('home') : undefined}>{view === 'plan' ? rangeLabel(data.range) : null}</PageHeading>}
+    {view !== 'home' && <PageHeading title={insightsView ? 'AI insights' : view === 'plan' ? 'Plan' : 'Profile'}
+      back={insightsView ? href('home') : undefined}>
+      {insightsView ? 'Spending patterns and recommendations from Noura.' : view === 'plan' ? rangeLabel(data.range) : null}
+    </PageHeading>}
     {notice && <p className="muted-copy" role="status">{notice}</p>}
     {problem && <p className="inline-error" role="alert">{problem}</p>}
     {view === 'plan' && <Plan data={data} save={save} />}
     {view === 'home' && <>
-      <div className="section-title"><h2>Insights</h2><a className="text-link" href={href('insights')}>See all insights <ChevronRight size={15} /></a></div>
+      <div className="section-title">
+        <h2><Sparkles size={16} aria-hidden="true" />AI insights</h2>
+        <a className="text-link" href={href('insights')}>See all insights <ChevronRight size={15} /></a>
+      </div>
       <Insights home save={save} />
       {(first || goal) && <a className="ledger-panel plan-card" href={href('plan')}>
         <h3>Your plan <ChevronRight size={16} /></h3>
@@ -251,14 +269,20 @@ export function PlanningView({ view, name }: { view: string; name: string }) {
         {goal && <p>{goal.name} · {aed(goal.saved)} of {aed(goal.target)}</p>}
       </a>}
     </>}
-    {view === 'insights' && <>
+    {insightsView && <>
       <Insights home={false} save={save} />
       {settings.marketing && settings.personalized && <Offer save={save} />}
       <a className="text-link" href={href('profile')}>Manage recommendations</a>
     </>}
     {view === 'profile' && <>
       <article className="ledger-panel plan-card">
-        <h3>{name}</h3><p>Reporting currency · AED</p><p>Demo date · {dayLabel(data.range.end)}</p>
+        <h3>{customer.name}</h3><p>{customer.contact}</p><p>Reporting currency · AED</p>
+        <label className="preference">
+          Hide balances on Home by default
+          <input type="checkbox" checked={!!settings.hideHomeBalances} onChange={() => save({
+            action: 'preferences', item: { ...settings, hideHomeBalances: !settings.hideHomeBalances },
+          })} />
+        </label>
         <a className="text-link" href={href('products')}>Product catalogue <ChevronRight size={16} /></a>
       </article>
       <article className="ledger-panel plan-card">
@@ -272,6 +296,7 @@ export function PlanningView({ view, name }: { view: string; name: string }) {
         <p className="muted-copy">Enable both to see eligible offers in Insights.</p>
         <a className="text-link" href={href('insights')}>View insights <ChevronRight size={16} /></a>
       </article>
+      <DemoSettings date={dayLabel(data.range.end)} />
     </>}
   </fieldset>;
 }

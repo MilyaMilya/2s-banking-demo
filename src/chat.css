@@ -1,0 +1,21 @@
+.chat-toolbar, .chat-rating { display:flex; align-items:center; gap:6px; }
+.chat-toolbar { justify-content:space-between; padding:0 20px; border-bottom:1px solid var(--stroke); }
+.chat-toolbar a, .chat-rating button, .notifications { display:inline-flex; min-height:42px; align-items:center; }
+.chat-turn, .chat-metric { display:flex; flex-direction:column; gap:8px; }
+.chat-turn { min-width:0; }
+.chat-metric { margin:12px 0; border-radius:9px; background:var(--emerald); color:var(--white); padding:12px; }
+.chat-screen a.chat-metric { color:var(--white); }
+.chat-metric strong { font-size:21px; font-variant-numeric:tabular-nums; }
+.chat-rating { border-top:1px solid var(--stroke); margin-top:10px; }
+.chat-rating button, .notifications { width:42px; justify-content:center; border:0; background:none; color:var(--emerald); border-radius:8px; }
+.chat-rating button[aria-pressed=true] { background:var(--gold); }
+.chat-scroll .agent-message { width:100%; }
+.chat-greeting small { color:var(--muted); }
+.chat-screen .chat-scroll { padding-top:14px; }
+.thread-link { margin-top:12px; }
+.chat-screen a.chat-evidence { text-decoration:underline; padding:8px 0; }
+@media (max-height: 540px) {
+  .chat-screen .chat-scroll { padding-top:5px; }
+  .chat-toolbar a { min-height:34px; }
+  .device:has(.composer:focus-within) .bottom-nav { display:none; }
+}

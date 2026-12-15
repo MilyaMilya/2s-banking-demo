@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, ArrowUp, ChevronRight, Eye, EyeOff, Home, List, LogOut, MessageCircle, Target, UserRound } from 'lucide-react';
+import { ArrowRight, Bell, ChevronRight, Eye, EyeOff, Home, List, LogOut, Sparkles, Target, UserRound } from 'lucide-react';
 import '@fontsource-variable/dm-sans/wght.css';
 import '@fontsource/instrument-serif/latin-400.css';
-import { chatResponse, formatAmount, suggestedQuestion, type ChatContext, type ChatResponse, type HomeResponse } from '../shared/contracts';
+import { formatAmount, type HomeResponse } from '../shared/contracts';
 import { Activity } from './activity';
 import { Analytics } from './analytics';
 import { announceSessionChange, ApiError, errorMessage, loadHome, request, sendJson, setViewSession, watchSessionChanges } from './api';
@@ -12,6 +12,7 @@ import { aed, Bars, dayLabel, Sparkline, TransactionRow } from './ledger-ui';
 import { href, useLocation } from './navigation';
 import './styles.css';
 import './ledger.css';
+import { Chat } from './chat';
 import { Catalogue, PlanningView } from './planning';
 
 const demoAccounts = [
@@ -101,11 +102,21 @@ function Overview({ data, balanceHidden, onToggleBalance }: { data: HomeResponse
             {balanceHidden ? <EyeOff size={19} /> : <Eye size={19} />}
           </button>
         </div>
-        <p className="spending-amount"><span>AED</span> {balanceHidden ? '••••' : formatAmount(data.availableMinor)}</p>
+        <a className="spending-amount" href={href('accounts')}>
+          <span>AED</span> {balanceHidden ? '••••' : formatAmount(data.availableMinor)}
+        </a>
         {!balanceHidden && <Sparkline history={data.history} />}
       </div>
       <a className="spending-note" href={href('accounts')}>View accounts <ChevronRight size={16} /></a>
     </section>
+    <a className="ask-tile" href={href('noura', { sourceScreen: 'home' })}>
+      <span className="assistant-icon"><Sparkles size={21} aria-hidden="true" /></span>
+      <span className="ask-tile-copy">
+        <span className="assistant-label">AI banking assistant</span>
+        <strong>Ask Noura</strong>
+      </span>
+      <ChevronRight size={19} aria-hidden="true" />
+    </a>
     <div className="ledger-panel transaction-list home-section">
       {data.accounts.map((account) => <AccountRow account={account} key={account.accountId} balanceHidden={balanceHidden} />)}
     </div>
@@ -124,12 +135,7 @@ function Overview({ data, balanceHidden, onToggleBalance }: { data: HomeResponse
         <span>{data.spending.period}</span><strong>{aed(data.spending.amountMinor)}</strong><ChevronRight size={15} />
       </a>}
     </section>
-    <a className="ask-tile" href={href('noura')}>
-      <span className="assistant-icon"><MessageCircle size={22} aria-hidden="true" /></span>
-      <span className="ask-tile-copy"><strong>Ask Noura</strong><span>Ask about last month’s spending</span></span>
-      <ChevronRight size={19} aria-hidden="true" />
-    </a>
-    <PlanningView view="home" name={data.customer.firstName} />
+    <PlanningView view="home" customer={data.customer} />
     <section className="home-section">
       <div className="section-title"><h2>Recent activity</h2><a href={href('activity')} className="text-link">See all <ChevronRight size={15} /></a></div>
       <div className="ledger-panel transaction-list">
@@ -139,91 +145,17 @@ function Overview({ data, balanceHidden, onToggleBalance }: { data: HomeResponse
   </>;
 }
 
-function Chat({ firstName, active, context }: {
-  firstName: string; active: boolean; context?: ChatContext;
-}) {
-  const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState('');
-  const [exchange, setExchange] = useState<{ question: string; reply: ChatResponse } | null>(null);
-  const [error, setError] = useState('');
-  const messagePane = useRef<HTMLDivElement>(null);
-  const requestController = useRef<AbortController | null>(null);
-
-  useEffect(() => () => requestController.current?.abort(), []);
-
-  useEffect(() => {
-    if (active && messagePane.current) messagePane.current.scrollTop = messagePane.current.scrollHeight;
-  }, [exchange, pending, error, active]);
-
-  async function ask(question: string) {
-    const message = question.trim();
-    if (!message || requestController.current) return;
-    const controller = new AbortController();
-    requestController.current = controller;
-    setPending(message);
-    setError('');
-    try {
-      const reply = chatResponse.parse(await sendJson('/api/assistant/chat', 'POST', { message, context }, controller.signal));
-      setExchange({ question: message, reply });
-      setDraft('');
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setDraft(message);
-      setError(errorMessage(error, 'Noura couldn’t reply right now. Please try again.'));
-    } finally {
-      requestController.current = null;
-      setPending('');
-    }
-  }
-
-  return <main className="chat-screen" hidden={!active} aria-labelledby="chat-title">
-    <div className="chat-scroll scroll-region" ref={messagePane}>
-      <div className="chat-greeting">
-        <span className="assistant-icon"><MessageCircle size={24} aria-hidden="true" /></span>
-        <h1 id="chat-title">Ask Noura</h1>
-        <p>Hi {firstName}. Ask me about your spending last month.</p>
-        {context && <a className="text-link" href={context.sourceScreen === 'account'
-          ? href('account', { id: context.accountId }) : href('transaction', { id: context.transactionId })}>
-          {context.sourceScreen === 'account' ? 'Back to account' : 'Back to transaction'}
-        </a>}
-      </div>
-      {(!exchange || !exchange.reply.spending) && <button type="button" className="suggested-question"
-        disabled={Boolean(pending)} onClick={() => void ask(suggestedQuestion)}>
-        <span>{suggestedQuestion}</span><ArrowUp size={17} aria-hidden="true" />
-      </button>}
-      <div className="conversation" role="log" aria-label="Conversation with Noura" aria-live="polite">
-        {exchange && <>
-          <p className="message user-message">{exchange.question}</p>
-          <div className="message agent-message">
-            <span className="message-author">Noura</span>
-            <p>{exchange.reply.message}</p>
-            {exchange.reply.spending && <a className="text-link chat-evidence" href={href('activity', {
-              start: exchange.reply.spending.start, end: exchange.reply.spending.end, scope: 'spending',
-            })}>View transactions <ChevronRight size={15} /></a>}
-          </div>
-        </>}
-        {pending && <>
-          <p className="message user-message">{pending}</p>
-          <p className="message agent-message thinking" role="status">Noura is looking up your spending…</p>
-        </>}
-      </div>
-      {error && <p className="inline-error" role="alert">{error}</p>}
-    </div>
-    <form className="composer" onSubmit={(event) => { event.preventDefault(); void ask(draft); }}>
-      <label className="visually-hidden" htmlFor="message">Message Noura</label>
-      <input id="message" value={draft} maxLength={500} onChange={(event) => setDraft(event.target.value)}
-        placeholder="Message Noura" autoComplete="off" disabled={Boolean(pending)} />
-      <button type="submit" aria-label="Send message" disabled={!draft.trim() || Boolean(pending)}>
-        <ArrowUp size={21} aria-hidden="true" />
-      </button>
-    </form>
-  </main>;
-}
-
 function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onSignOut: () => void }) {
   const [data, setData] = useState(initialData);
-  const [balanceHidden, setBalanceHidden] = useState(false);
+  const [balanceHidden, setBalanceHidden] = useState(initialData.hideHomeBalances);
   const { path, query } = useLocation();
+  const [chatDestination, setChatDestination] = useState(href('noura'));
+  useEffect(() => {
+    const chatParams = new URLSearchParams(query);
+    if (path === 'noura' && !chatParams.has('history')) {
+      setChatDestination(href('noura', Object.fromEntries(chatParams)));
+    }
+  }, [path, query]);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const refreshController = useRef<AbortController | null>(null);
@@ -232,10 +164,6 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
   const id = params.get('id') ?? '';
   const rawBack = params.get('back');
   const back = rawBack && /^#\/(activity|home|transaction)(?:\?|$)/.test(rawBack) ? rawBack : href('activity');
-  const accountId = params.get('accountId');
-  const transactionId = params.get('transactionId');
-  const context = path !== 'noura' ? undefined : accountId ? { sourceScreen: 'account' as const, accountId }
-    : transactionId ? { sourceScreen: 'transaction' as const, transactionId } : undefined;
   const home = !['analytics', 'activity', 'accounts', 'account', 'transaction', 'noura', 'plan', 'profile', 'insights', 'products', 'product'].includes(path);
 
   async function signOut() {
@@ -257,7 +185,8 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
     <header className="topbar">
       <Wordmark />
       <div className="account-tools">
-        <span className="profile-initials" aria-hidden="true">{data.customer.initials}</span>
+        <a className="notifications" href={href('insights')} aria-label="Notifications"><Bell size={18} /></a>
+        <span className="profile-initials"  aria-hidden="true">{data.customer.initials}</span>
         <button className="logout" type="button" onClick={signOut} disabled={signingOut} aria-label="Sign out" title="Sign out">
           <LogOut size={19} aria-hidden="true" />
         </button>
@@ -267,7 +196,7 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
     {path !== 'noura' && <main key={path === 'transaction' || path === 'account' ? `${path}:${id}` : path} className="overview scroll-region">
       {home && <Overview data={data} balanceHidden={balanceHidden} onToggleBalance={() => setBalanceHidden(!balanceHidden)} />}
       {path === 'accounts' && <Accounts accounts={data.accounts} />}
-      {['plan', 'profile', 'insights'].includes(path) && <PlanningView view={path} name={data.customer.firstName} />}
+      {['plan', 'profile', 'insights'].includes(path) && <PlanningView view={path} customer={data.customer} onBalancePreference={setBalanceHidden} />}
       {['products', 'product'].includes(path) && <Catalogue id={id} />}
       {path === 'account' && <AccountView id={id} />}
       {path === 'analytics' && <Analytics key={query} query={query} demoDate={data.demoDate} />}
@@ -283,7 +212,7 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
         });
       }} />}
     </main>}
-    <Chat firstName={data.customer.firstName} active={path === 'noura'} context={context} />
+     {path === 'noura' && <Chat key={query} query={query} firstName={data.customer.firstName} />}
     <nav className="bottom-nav" aria-label="Main navigation">
       <a aria-current={home ? 'page' : undefined} href={href('home')}>
         <Home size={20} aria-hidden="true" />Home
@@ -291,8 +220,8 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
       <a aria-current={['activity', 'transaction'].includes(path) ? 'page' : undefined} href={href('activity')}>
         <List size={20} aria-hidden="true" />Activity
       </a>
-      <a aria-current={path === 'noura' ? 'page' : undefined} href={href('noura')}>
-        <MessageCircle size={20} aria-hidden="true" />Ask Noura
+      <a className="noura-tab" aria-current={path === 'noura' ? 'page' : undefined} href={chatDestination}>
+        <Sparkles size={20} aria-hidden="true" />Ask Noura
       </a>
       <a aria-current={path === 'plan' ? 'page' : undefined} href={href('plan')}>
         <Target size={20} aria-hidden="true" />Plan

@@ -5,13 +5,14 @@ import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import session from 'express-session';
 import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
-import { chatResponse, formatAmount, messageRequest, mockChatRequest, suggestedQuestion } from '../shared/contracts';
+import { chatResponse, formatAmount, messageRequest, suggestedQuestion, type ChatContext } from '../shared/contracts';
 import { categories, categoryNames, type Category } from '../shared/categories';
 import { activityQuery, analyticsQuery } from '../shared/ledger';
 import { saveCategoryEdit } from './category-edits';
-import { planningView, suggestOffer, updatePlan, updateSchema } from './planning';
+import { customerKey, hasInsight, hideHomeBalances, planningView, suggestOffer, updatePlan, updateSchema, visibleRemoteInsights } from './planning';
 import { products } from '../shared/products';
-import { insightResponse } from '../shared/planning';
+import { callAgent, mockKey, remoteMode, requests, type Operation } from './agent-client';
+import { generation, listThreads, getTurns, rate, recordTurn, resetCustomer, threadFor } from './conversations';
 import { customers, demoDate, type CustomerId } from './demo';
 import { getAccount, getActivity, getAnalytics, getHomeLedger, getLastMonthSpending, getTransaction } from './spending';
 
@@ -28,7 +29,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT m
 const app = express();
 const httpServer = createServer(app);
 const cookieName = 'nour_session';
-const mockKey = randomBytes(32).toString('hex');
+
 const loginSchema = z.strictObject({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()) });
 const customerIds = Object.keys(customers) as CustomerId[];
 
@@ -105,7 +106,7 @@ app.get('/api/spending/summary', requireCustomer, (req, res) => {
   }
   const customerId = req.session.customerId!;
   const { firstName, initials } = customers[customerId];
-  res.json({ sessionVersion: req.session.version, customer: { firstName, initials }, demoDate, ...getHomeLedger(customerId) });
+  res.json({ sessionVersion: req.session.version, customer: { firstName, initials, name: firstName + (customerId === 'oleg' ? ' Mikhov' : ' Volynets'), contact: firstName[0] + '•••@t1a.com' }, demoDate, hideHomeBalances: hideHomeBalances(customerId), ...getHomeLedger(customerId) });
 });
 
 app.get('/api/spending/analytics', requireCustomer, (req, res) => {
@@ -174,26 +175,63 @@ app.patch('/api/plan', requireCustomer, (req, res) => {
     res.status(400).json({ error: 'Check the amounts, category and target date.' });
     return;
   }
-  const error = updatePlan.immediate(req.session.customerId!, req.session.version!, input.data);
+  const error = updatePlan.immediate(req.session.customerId!, req.session.version!, input.data, remoteMode);
   if (error) { res.status(409).json({ error }); return; }
   res.sendStatus(204);
 });
 
 const adviceRequest = z.strictObject({ budgetId: z.uuid() });
-const adviceResponse = z.strictObject({ requestId: z.uuid(), message: z.string() });
-const offerResponse = z.strictObject({ requestId: z.uuid(), product: z.enum(products.map(item => item.id)).nullable() });
+app.get('/api/assistant/conversations', requireCustomer, (req, res) => {
+  res.json(listThreads(req.session.customerId!));
+});
+app.get('/api/assistant/conversations/:id', requireCustomer, (req, res) => {
+  const turns = getTurns(req.session.customerId!, req.params.id);
+  if (!turns.length) { res.status(404).json({ error: 'Conversation unavailable.' }); return; }
+  res.json(turns);
+});
+app.post('/api/assistant/feedback', requireCustomer, (req, res) => {
+  const input = z.strictObject({ requestId: z.uuid(), feedback: z.enum(['up', 'down']) }).safeParse(req.body);
+  if (!input.success) { res.status(400).json({ error: 'Choose a rating.' }); return; }
+  const { requestId, feedback } = input.data;
+  if (!rate(req.session.customerId!, requestId, feedback)) {
+    res.status(404).json({ error: 'Reply unavailable.' }); return;
+  }
+  console.info({ operation: 'feedback', customer: customerKey(req.session.customerId!), requestId, feedback });
+  res.sendStatus(204);
+});
+app.post('/api/demo/reset', requireCustomer, (req, res) => {
+  const input = z.strictObject({ scope: z.enum(['chat', 'all']), confirm: z.literal(true) }).safeParse(req.body);
+  if (!input.success) { res.status(400).json({ error: 'Confirm the reset first.' }); return; }
+  resetCustomer.immediate(req.session.customerId!, input.data.scope);
+  res.sendStatus(204);
+});
+
+function validContext(owner: CustomerId, context?: ChatContext) {
+  switch (context?.sourceScreen) {
+    case 'account': return !!getAccount(owner, context.accountId);
+    case 'transaction': return !!getTransaction(owner, context.transactionId);
+    case 'budget': return planningView(owner).budgets.some(item => item.id === context.budgetId);
+    case 'goal': return planningView(owner).goals.some(item => item.id === context.goalId);
+    case 'product': return products.some(item => item.id === context.productId);
+    case 'insight': return hasInsight(owner, context.insightId, remoteMode);
+    default: return true;
+  }
+}
 
 app.get('/api/assistant/insights', requireCustomer, async (req, res) => {
-  await forwardToMock(req, res, 'insights', {}, insightResponse);
+  await forwardToAgent(req, res, 'insights', {});
 });
 
 app.post('/api/assistant/budget', requireCustomer, async (req, res) => {
   const input = adviceRequest.safeParse(req.body);
   if (!input.success) { res.status(400).json({ error: 'Choose a saved budget.' }); return; }
-  await forwardToMock(req, res, 'budget', input.data, adviceResponse);
+  if (!planningView(req.session.customerId!).budgets.some(item => item.id === input.data.budgetId)) {
+    res.status(404).json({ error: 'Budget unavailable.' }); return;
+  }
+  await forwardToAgent(req, res, 'budget', input.data);
 });
 app.post('/api/assistant/recommendations', requireCustomer, async (req, res) => {
-  await forwardToMock(req, res, 'recommendations', {}, offerResponse);
+  await forwardToAgent(req, res, 'recommendations', {});
 });
 
 app.post('/api/assistant/chat', requireCustomer, async (req, res) => {
@@ -205,43 +243,41 @@ app.post('/api/assistant/chat', requireCustomer, async (req, res) => {
 
   const { context } = input.data;
   const customerId = req.session.customerId!;
-  if (context && (context.sourceScreen === 'account'
-    ? !getAccount(customerId, context.accountId)
-    : !getTransaction(customerId, context.transactionId))) {
-    res.status(404).json({ error: 'That item isn’t available in this session.' });
+  const conversationId = threadFor(customerId, input.data.conversationId);
+  if (!conversationId || !validContext(customerId, context)) {
+    console.warn({ operation: 'context-rejected', customer: customerKey(customerId) });
+    res.status(404).json({ error: 'That conversation or item is unavailable. Start a new conversation.' });
     return;
   }
-
-  await forwardToMock(req, res, 'chat', input.data, chatResponse);
+  await forwardToAgent(req, res, 'chat', { ...input.data, conversationId });
 });
 
-async function forwardToMock(req: express.Request, res: express.Response, operation: string,
-  payload: object, schema: z.ZodType<{ requestId: string }>) {
-  const requestId = randomUUID();
-  res.set('X-Request-Id', requestId);
-  const startedAt = performance.now();
-
+async function forwardToAgent(req: express.Request, res: express.Response, operation: Operation, payload: object) {
+  const owner = req.session.customerId!;
+  const version = req.session.version!;
+  const epoch = generation(owner);
   try {
-    // Only the loopback mock receives the demo session cookie and internal key.
-    const reply = await fetch(`http://127.0.0.1:${port}/mock-agents/${operation}`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        cookie: req.headers.cookie ?? '',
-        'x-nour-mock-key': mockKey,
-      },
-      body: JSON.stringify({ requestId, ...payload }),
-      signal: AbortSignal.timeout(5000),
-    });
-
-    if (!reply.ok) throw new Error('Mock agent returned an error.');
-    const result = schema.parse(await reply.json());
-    if (result.requestId !== requestId) throw new Error('Mock agent request ID did not match.');
-
-    console.info(`POST /api/assistant/${operation} 200 ${requestId} ${Math.round(performance.now() - startedAt)}ms`);
-    res.json(result);
+    const result = await callAgent(operation, owner, req.headers.cookie ?? '', port, payload);
+    if (generation(owner) !== epoch) { res.status(409).json({ error: 'Demo data reset. Refresh to continue.' }); return; }
+    if (operation === 'chat') {
+      const chat = chatResponse.parse(result);
+      chat.components = chat.components.filter(item => {
+        if (item.type === 'transactions') return item.ids.every(id => getTransaction(owner, id));
+        if (item.type === 'product') return req.body.context?.productId === item.productId;
+        return true;
+      });
+      recordTurn.immediate(owner, epoch, req.body.message.trim(), chat);
+      res.set('X-Request-Id', chat.requestId).json(chat);
+      return;
+    }
+    if (remoteMode && 'product' in result && result.product) {
+      result.product = suggestOffer.immediate(owner, version, result.product);
+    }
+    if (remoteMode && 'insights' in result) {
+      result.insights = visibleRemoteInsights(owner, result.insights);
+    }
+    res.set('X-Request-Id', result.requestId).json(result);
   } catch {
-    console.warn(`POST /api/assistant/${operation} 502 ${requestId} ${Math.round(performance.now() - startedAt)}ms`);
     res.status(502).json({ error: 'Noura couldn’t reply right now. Please try again.' });
   }
 }
@@ -249,7 +285,7 @@ async function forwardToMock(req: express.Request, res: express.Response, operat
 const normalizeQuestion = (message: string) => message.toLowerCase().replace(/[?!.]+$/, '').trim();
 
 app.use('/mock-agents', requireCustomer, (req, res, next) => {
-  if (req.get('x-nour-mock-key') !== mockKey) {
+  if (req.get('x-nour-mock-key') !== mockKey || req.body?.customerId !== customerKey(req.session.customerId!)) {
     res.status(403).json({ error: 'The app server handles access to Noura.' });
     return;
   }
@@ -257,17 +293,17 @@ app.use('/mock-agents', requireCustomer, (req, res, next) => {
 });
 
 app.post('/mock-agents/insights', (req, res) => {
-  const { requestId } = z.strictObject({ requestId: z.uuid() }).parse(req.body);
+  const { requestId } = requests.insights.parse(req.body);
   res.json({ requestId, insights: planningView(req.session.customerId!).insights });
 });
 
 app.post('/mock-agents/recommendations', (req, res) => {
-  const { requestId } = z.strictObject({ requestId: z.uuid() }).parse(req.body);
+  const { requestId } = requests.recommendations.parse(req.body);
   res.json({ requestId, product: suggestOffer.immediate(req.session.customerId!, req.session.version!) });
 });
 
 app.post('/mock-agents/budget', (req, res) => {
-  const { requestId, budgetId } = adviceRequest.extend({ requestId: z.uuid() }).parse(req.body);
+  const { requestId, budgetId } = requests.budget.parse(req.body);
   const budget = planningView(req.session.customerId!).budgets.find(item => item.id === budgetId);
   if (!budget) { res.sendStatus(404); return; }
   const suggestion = budget.average && budget.average > 0
@@ -279,27 +315,32 @@ app.post('/mock-agents/budget', (req, res) => {
 });
 
 app.post('/mock-agents/chat', (req, res) => {
-  const input = mockChatRequest.safeParse(req.body);
+  const input = requests.chat.safeParse(req.body);
   if (!input.success) {
     res.status(400).json({ error: 'Invalid assistant request.' });
     return;
   }
-  const { message, requestId } = input.data;
+  const { message, requestId, conversationId } = input.data;
 
   console.info(`POST /mock-agents/chat 200 ${requestId}`);
   if (normalizeQuestion(message) !== normalizeQuestion(suggestedQuestion)) {
-    res.json({ requestId, message: `Try asking: ${suggestedQuestion}` });
+    res.json({ requestId, conversationId, message: `Try asking: ${suggestedQuestion}` });
     return;
   }
   const spending = getLastMonthSpending(req.session.customerId!);
   if (spending.amountMinor === null) {
-    res.json({ requestId, message: `I don’t have transaction history for ${spending.period}.` });
+    res.json({ requestId, conversationId, message: `I don’t have transaction history for ${spending.period}.` });
     return;
   }
   res.json({
-    requestId,
+    requestId, conversationId,
     message: `You spent AED ${formatAmount(spending.amountMinor)} in ${spending.period}, after completed refunds.`,
     spending,
+    components: [
+      { type: 'metric', title: spending.period + ' net spending', amountMinor: spending.amountMinor, currency: 'AED' },
+      { type: 'categories', start: spending.start, end: spending.end,
+        rows: getAnalytics(req.session.customerId!, 'previous').categories.slice(0, 3) },
+    ],
   });
 });
 

@@ -256,11 +256,13 @@ export function planningFigures(customerId: CustomerId, limits: Budget[], target
   const budgets = limits.map(budget => {
     const matches = (row: Transaction) => !budget.category || row.category === budget.category;
     const selected = today.filter(matches);
+    const evidence = past.filter(row => matches(row) && isPurchase(row));
+    const reliable = months > 0 && evidence.length >= planningRules.minimumTransactions;
     const actual = totalsFor(selected).spendingMinor;
     return {
       ...budget, actual, remaining: budget.limit - actual, used: Math.round(actual * 100 / budget.limit),
-      average: enough ? Math.round(totalsFor(past.filter(matches)).spendingMinor / months) : null,
-      forecast: enough && today.length ? forecast(selected, previous.filter(matches)) : null,
+      average: reliable ? Math.round(totalsFor(evidence).spendingMinor / months) : null,
+      forecast: reliable && today.length ? forecast(selected, previous.filter(matches)) : null,
     };
   });
   const insights: Insight[] = [];
@@ -278,7 +280,8 @@ export function planningFigures(customerId: CustomerId, limits: Budget[], target
     if (budget.remaining >= 0 && (budget.forecast ?? 0) <= budget.limit) continue;
     const over = budget.remaining < 0;
     insights.push({
-      id: range.start + '-' + budget.id, priority: over ? 100 : 80, type: 'budget',
+      id: [range.start, budget.id, budget.category ?? 'all', over ? 'over' : 'forecast'].join('-'),
+      priority: over ? 100 : 80, type: 'budget',
       title: (budget.category ?? 'Overall spending') + (over ? ' is over budget' : ' may exceed budget'),
       explanation: over ? 'You’re AED ' + formatAmount(-budget.remaining) + ' over your monthly limit.'
         : 'Estimated month-end spending is AED ' + formatAmount(budget.forecast!) + ' against AED ' + formatAmount(budget.limit) + '.',
@@ -290,7 +293,7 @@ export function planningFigures(customerId: CustomerId, limits: Budget[], target
     const categoryRows = rows.filter(row => row.category === item.name);
     const difference = comparable && comparable.current.end === range.end
       ? item.amountMinor - spendingFor(categoryRows, comparable) : 0;
-    const trend = difference > 0 && comparable && past.length >= planningRules.minimumTransactions
+    const trend = difference > 0 && comparable && past.filter(row => row.category === item.name).length >= planningRules.minimumTransactions
       ? ' That’s AED ' + formatAmount(difference) + ' more than the same days in ' + monthLabel(comparable.start) + '.' : '';
     insights.push({
       id: range.start + '-' + item.name, type: 'category', priority: trend ? 70 : 50,

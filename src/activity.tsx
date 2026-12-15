@@ -106,6 +106,7 @@ export function Activity({ query, accounts }: { query: string; accounts: Account
 
   return <>
     <PageHeading title="Activity"><a href={href('analytics')} className="text-link">Spending analytics <ChevronRight size={15} /></a></PageHeading>
+    {current.category && <a className="text-link" href={href('noura', { category: current.category })}>Ask Noura about {current.category}</a>}
     <div className="activity-tools">
       <form className="search-form" key={current.search ?? ''} onSubmit={search}>
         <input aria-label="Search transactions" name="search" defaultValue={current.search} maxLength={120} placeholder="Search transactions" />

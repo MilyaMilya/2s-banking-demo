@@ -32,7 +32,7 @@
   height: 44px;
   flex: none;
 }
-.balance-card .spending-amount { margin-top: 3px; }
+.balance-card .spending-amount { display: block; width: fit-content; margin-top: 3px; color: inherit; }
 .spending-note { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 650; }
 .spending-note:hover { background: var(--emerald); }
 .sparkline { margin: 12px 0 0; color: #618565; }
