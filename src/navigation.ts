@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-export type RouteName = 'home' | 'activity' | 'transaction' | 'analytics' | 'accounts' | 'account' | 'noura';
+export type RouteName = 'home' | 'activity' | 'transaction' | 'analytics' | 'accounts' | 'account' | 'noura'
+  | 'plan' | 'profile' | 'insights' | 'products' | 'product';
 type Params = Record<string, string | undefined>;
 
 export function href(view: RouteName, params: Params = {}) {

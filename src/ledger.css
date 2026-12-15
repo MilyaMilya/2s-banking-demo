@@ -3,7 +3,7 @@
   outline: 2px solid #657b46;
   outline-offset: 2px;
 }
-.bottom-nav { grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.bottom-nav { grid-template-columns: 1fr 1fr 1.25fr 1fr 1fr; gap: 3px; }
 .bottom-nav a {
   min-height: 47px;
   display: grid;

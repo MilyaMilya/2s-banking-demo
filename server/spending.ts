@@ -1,4 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import { formatAmount } from '../shared/contracts';
+import type { Budget, Goal, Insight } from '../shared/planning';
+import { planningRules } from './planning-config';
 import type { ActivityQuery, ActivityResponse, AnalyticsResponse, DateRange, Period, Totals, Transaction } from '../shared/ledger';
 import { getCategoryEdits } from './category-edits';
 import { accountsPath, demoDate, fixturePath, getPeriod, monthLabel, monthStart, monthToDateRanges, shiftDays, yearStart,
@@ -215,4 +218,86 @@ export function getAnalytics(customerId: CustomerId, period: Period, custom?: Da
     currencies: breakdown(filtered, (row) => row.currency),
     months,
   };
+}
+
+function forecast(rows: Transaction[], lastMonth: Transaction[]) {
+  const elapsed = Number(demoDate.slice(8));
+  const days = Number(shiftDays(monthStart(demoDate, 1), -1).slice(8));
+  const variable = rows.filter(row => !row.recurring);
+  const paid = rows.filter(row => row.recurring && completed(row));
+  const outstanding = lastMonth.filter(row => row.recurring && row.transactionType === 'purchase'
+    && row.merchantName !== 'Apple One' && elapsed < days && Number(row.postingDate!.slice(8)) > elapsed
+    && !paid.some(payment => payment.merchantName === row.merchantName));
+  return Math.round(totalsFor(variable).spendingMinor * days / elapsed)
+    + totalsFor(paid).spendingMinor + totalsFor(outstanding).spendingMinor;
+}
+
+function projectGoal(goal: Goal, surplus: number | null) {
+  const left = goal.target - goal.saved;
+  const periods = (Number(goal.date.slice(0, 4)) - Number(demoDate.slice(0, 4))) * 12
+    + Number(goal.date.slice(5, 7)) - Number(demoDate.slice(5, 7));
+  const required = left === 0 ? 0 : periods > 0 ? Math.ceil(left / periods) : null;
+  const feasible = required === null || surplus === null ? null : required <= surplus;
+  const months = surplus && surplus > 0 ? Math.ceil(left / surplus) : null;
+  const projected = left === 0 ? demoDate : months && months < 96000 ? monthStart(demoDate, months) : null;
+  return { ...goal, required, feasible, projected };
+}
+
+export function planningFigures(customerId: CustomerId, limits: Budget[], targets: Goal[]) {
+  const rows = getRows(customerId).filter(completed);
+  const range = getPeriod('current');
+  const today = rows.filter(row => inRange(dateOf(row), range));
+  const previous = rows.filter(row => inRange(dateOf(row), getPeriod('previous')));
+  const months = Math.min(planningRules.historyMonths, Number(demoDate.slice(5, 7)) - 1);
+  const history = months ? { start: monthStart(demoDate, -months), end: shiftDays(range.start, -1) } : null;
+  const past = history ? rows.filter(row => inRange(dateOf(row), history)) : [];
+  const enough = months > 0 && past.length >= planningRules.minimumTransactions;
+  const monthlySurplus = enough ? Math.round(totalsFor(past).cashFlowMinor / months) : null;
+  const budgets = limits.map(budget => {
+    const matches = (row: Transaction) => !budget.category || row.category === budget.category;
+    const selected = today.filter(matches);
+    const actual = totalsFor(selected).spendingMinor;
+    return {
+      ...budget, actual, remaining: budget.limit - actual, used: Math.round(actual * 100 / budget.limit),
+      average: enough ? Math.round(totalsFor(past.filter(matches)).spendingMinor / months) : null,
+      forecast: enough && today.length ? forecast(selected, previous.filter(matches)) : null,
+    };
+  });
+  const insights: Insight[] = [];
+  const subscriptions = today.filter(row => row.recurring && row.category === 'Entertainment & subscriptions');
+  if (subscriptions.length) {
+    insights.push({
+      id: range.start + '-subscriptions', priority: 60, type: 'subscriptions',
+      title: 'Recurring entertainment payments',
+      explanation: 'You’ve paid AED ' + formatAmount(totalsFor(subscriptions).spendingMinor)
+        + ' this month. Check which services you still use.',
+      range, category: 'Entertainment & subscriptions', nextStep: 'Review payments',
+    });
+  }
+  for (const budget of budgets) {
+    if (budget.remaining >= 0 && (budget.forecast ?? 0) <= budget.limit) continue;
+    const over = budget.remaining < 0;
+    insights.push({
+      id: range.start + '-' + budget.id, priority: over ? 100 : 80, type: 'budget',
+      title: (budget.category ?? 'Overall spending') + (over ? ' is over budget' : ' may exceed budget'),
+      explanation: over ? 'You’re AED ' + formatAmount(-budget.remaining) + ' over your monthly limit.'
+        : 'Estimated month-end spending is AED ' + formatAmount(budget.forecast!) + ' against AED ' + formatAmount(budget.limit) + '.',
+      range, category: budget.category ?? undefined, nextStep: 'Review spending',
+    });
+  }
+  const comparable = getComparison(rows, 'current', range);
+  for (const item of breakdown(today, row => row.category ?? 'Uncategorized').slice(0, 3)) {
+    const categoryRows = rows.filter(row => row.category === item.name);
+    const difference = comparable && comparable.current.end === range.end
+      ? item.amountMinor - spendingFor(categoryRows, comparable) : 0;
+    const trend = difference > 0 && comparable && past.length >= planningRules.minimumTransactions
+      ? ' That’s AED ' + formatAmount(difference) + ' more than the same days in ' + monthLabel(comparable.start) + '.' : '';
+    insights.push({
+      id: range.start + '-' + item.name, type: 'category', priority: trend ? 70 : 50,
+      title: item.name, explanation: 'Net spending this month is AED ' + formatAmount(item.amountMinor) + ' after refunds.' + trend,
+      range, category: item.name, nextStep: 'Review transactions',
+    });
+  }
+  const salary = months ? Math.floor(totalsFor(past).salaryMinor / months) : 0;
+  return { budgets, goals: targets.map(goal => projectGoal(goal, monthlySurplus)), range, history, monthlySurplus, insights, salary };
 }

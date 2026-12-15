@@ -9,6 +9,9 @@ import { chatResponse, formatAmount, messageRequest, mockChatRequest, suggestedQ
 import { categories, categoryNames, type Category } from '../shared/categories';
 import { activityQuery, analyticsQuery } from '../shared/ledger';
 import { saveCategoryEdit } from './category-edits';
+import { planningView, suggestOffer, updatePlan, updateSchema } from './planning';
+import { products } from '../shared/products';
+import { insightResponse } from '../shared/planning';
 import { customers, demoDate, type CustomerId } from './demo';
 import { getAccount, getActivity, getAnalytics, getHomeLedger, getLastMonthSpending, getTransaction } from './spending';
 
@@ -160,6 +163,39 @@ app.route('/api/activity/:transactionId/category').all(requireCustomer).all((req
   res.sendStatus(204);
 });
 
+app.get('/api/plan', requireCustomer, (req, res) => {
+  const { insights, ...plan } = planningView(req.session.customerId!);
+  res.json(plan);
+});
+
+app.patch('/api/plan', requireCustomer, (req, res) => {
+  const input = updateSchema.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: 'Check the amounts, category and target date.' });
+    return;
+  }
+  const error = updatePlan.immediate(req.session.customerId!, req.session.version!, input.data);
+  if (error) { res.status(409).json({ error }); return; }
+  res.sendStatus(204);
+});
+
+const adviceRequest = z.strictObject({ budgetId: z.uuid() });
+const adviceResponse = z.strictObject({ requestId: z.uuid(), message: z.string() });
+const offerResponse = z.strictObject({ requestId: z.uuid(), product: z.enum(products.map(item => item.id)).nullable() });
+
+app.get('/api/assistant/insights', requireCustomer, async (req, res) => {
+  await forwardToMock(req, res, 'insights', {}, insightResponse);
+});
+
+app.post('/api/assistant/budget', requireCustomer, async (req, res) => {
+  const input = adviceRequest.safeParse(req.body);
+  if (!input.success) { res.status(400).json({ error: 'Choose a saved budget.' }); return; }
+  await forwardToMock(req, res, 'budget', input.data, adviceResponse);
+});
+app.post('/api/assistant/recommendations', requireCustomer, async (req, res) => {
+  await forwardToMock(req, res, 'recommendations', {}, offerResponse);
+});
+
 app.post('/api/assistant/chat', requireCustomer, async (req, res) => {
   const input = messageRequest.safeParse(req.body);
   if (!input.success) {
@@ -176,42 +212,73 @@ app.post('/api/assistant/chat', requireCustomer, async (req, res) => {
     return;
   }
 
+  await forwardToMock(req, res, 'chat', input.data, chatResponse);
+});
+
+async function forwardToMock(req: express.Request, res: express.Response, operation: string,
+  payload: object, schema: z.ZodType<{ requestId: string }>) {
   const requestId = randomUUID();
   res.set('X-Request-Id', requestId);
   const startedAt = performance.now();
 
   try {
     // Only the loopback mock receives the demo session cookie and internal key.
-    const reply = await fetch(`http://127.0.0.1:${port}/mock-agents/chat`, {
+    const reply = await fetch(`http://127.0.0.1:${port}/mock-agents/${operation}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         cookie: req.headers.cookie ?? '',
         'x-nour-mock-key': mockKey,
       },
-      body: JSON.stringify({ requestId, ...input.data }),
+      body: JSON.stringify({ requestId, ...payload }),
       signal: AbortSignal.timeout(5000),
     });
 
     if (!reply.ok) throw new Error('Mock agent returned an error.');
-    const result = chatResponse.parse(await reply.json());
+    const result = schema.parse(await reply.json());
     if (result.requestId !== requestId) throw new Error('Mock agent request ID did not match.');
 
-    console.info(`POST /api/assistant/chat 200 ${requestId} ${Math.round(performance.now() - startedAt)}ms`);
+    console.info(`POST /api/assistant/${operation} 200 ${requestId} ${Math.round(performance.now() - startedAt)}ms`);
     res.json(result);
   } catch {
-    console.warn(`POST /api/assistant/chat 502 ${requestId} ${Math.round(performance.now() - startedAt)}ms`);
+    console.warn(`POST /api/assistant/${operation} 502 ${requestId} ${Math.round(performance.now() - startedAt)}ms`);
     res.status(502).json({ error: 'Noura couldn’t reply right now. Please try again.' });
   }
-});
+}
 
 const normalizeQuestion = (message: string) => message.toLowerCase().replace(/[?!.]+$/, '').trim();
 
-app.post('/mock-agents/chat', requireCustomer, (req, res) => {
+app.use('/mock-agents', requireCustomer, (req, res, next) => {
   if (req.get('x-nour-mock-key') !== mockKey) {
     res.status(403).json({ error: 'The app server handles access to Noura.' });
     return;
   }
+  next();
+});
+
+app.post('/mock-agents/insights', (req, res) => {
+  const { requestId } = z.strictObject({ requestId: z.uuid() }).parse(req.body);
+  res.json({ requestId, insights: planningView(req.session.customerId!).insights });
+});
+
+app.post('/mock-agents/recommendations', (req, res) => {
+  const { requestId } = z.strictObject({ requestId: z.uuid() }).parse(req.body);
+  res.json({ requestId, product: suggestOffer.immediate(req.session.customerId!, req.session.version!) });
+});
+
+app.post('/mock-agents/budget', (req, res) => {
+  const { requestId, budgetId } = adviceRequest.extend({ requestId: z.uuid() }).parse(req.body);
+  const budget = planningView(req.session.customerId!).budgets.find(item => item.id === budgetId);
+  if (!budget) { res.sendStatus(404); return; }
+  const suggestion = budget.average && budget.average > 0
+    ? 'Based on completed months, try a limit of AED ' + formatAmount(budget.average) + '.'
+    : 'There isn’t enough spending history to suggest a limit.';
+  const guidance = budget.remaining < 0 ? 'Review the largest purchases before adjusting your limit.'
+    : 'You have AED ' + formatAmount(budget.remaining) + ' left this month.';
+  res.json({ requestId, message: suggestion + ' ' + guidance });
+});
+
+app.post('/mock-agents/chat', (req, res) => {
   const input = mockChatRequest.safeParse(req.body);
   if (!input.success) {
     res.status(400).json({ error: 'Invalid assistant request.' });

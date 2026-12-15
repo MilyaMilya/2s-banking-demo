@@ -1,0 +1,28 @@
+.planning { border: 0; margin: 0; min-width: 0; padding: 0; }
+.planning .section-title { margin-top: 16px; align-items: center; }
+.planning h2 { font-size: 16px; display: flex; align-items: center; gap: 7px; }
+.planning .ledger-heading { margin-bottom: 12px; }
+.plan-card, .plan-empty { padding: 16px; margin-bottom: 13px; font-size: 14px; line-height: 1.5; }
+.plan-empty { border: 1px dashed #bdcbb9; color: var(--muted); border-radius: 10px; }
+.plan-card { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.plan-card h3 { font-size: 17px; margin: 0; display: flex; align-items: center; justify-content: space-between; }
+.plan-card small { color: var(--muted); }
+.plan-card progress { appearance: none; border: none; width: 100%; height: 8px; border-radius: 8px; overflow: hidden; background: #e4ebde; }
+.plan-card progress::-webkit-progress-bar { background: #e4ebde; }
+.plan-card progress::-webkit-progress-value { background: #39785d; }
+.plan-card progress::-moz-progress-bar { background: #39785d; }
+.plan-card:has(.danger:not(button)) progress::-webkit-progress-value { background: #ab553c; }
+.plan-actions, .preference { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 5px; }
+.plan-card .plan-actions:last-child, .preference { border-top: 1px solid var(--stroke); padding-top: 6px; }
+.planning .text-link { min-height: 38px; font-size: 13px; }
+.planning .danger { color: #953e2a; }
+.plan-editor > * { grid-column: 1 / -1; }
+.plan-editor .plan-actions { margin-top: 8px; }
+.plan-editor .primary-button { min-width: 55%; }
+.plan-editor label { margin-top: 4px; }
+.planning input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--emerald); }
+.plan-card.offer { background: #ede7d4; border-color: #ded1b3; }
+.plan-card .advice { background: #e6eee3; padding: 11px; border-radius: 8px; }
+.plan-card dt { text-transform: capitalize; }
+.bottom-nav a[href="#/noura"] { background: var(--emerald); color: var(--white); }
+.bottom-nav a[href="#/noura"] svg { color: var(--gold); }

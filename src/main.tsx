@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, ArrowUp, ChevronRight, Eye, EyeOff, Home, List, LogOut, MessageCircle } from 'lucide-react';
+import { ArrowRight, ArrowUp, ChevronRight, Eye, EyeOff, Home, List, LogOut, MessageCircle, Target, UserRound } from 'lucide-react';
 import '@fontsource-variable/dm-sans/wght.css';
 import '@fontsource/instrument-serif/latin-400.css';
 import { chatResponse, formatAmount, suggestedQuestion, type ChatContext, type ChatResponse, type HomeResponse } from '../shared/contracts';
@@ -12,6 +12,7 @@ import { aed, Bars, dayLabel, Sparkline, TransactionRow } from './ledger-ui';
 import { href, useLocation } from './navigation';
 import './styles.css';
 import './ledger.css';
+import { Catalogue, PlanningView } from './planning';
 
 const demoAccounts = [
   { name: 'Emiliia', email: 'emiliia.volynets@t1a.com' },
@@ -128,6 +129,7 @@ function Overview({ data, balanceHidden, onToggleBalance }: { data: HomeResponse
       <span className="ask-tile-copy"><strong>Ask Noura</strong><span>Ask about last month’s spending</span></span>
       <ChevronRight size={19} aria-hidden="true" />
     </a>
+    <PlanningView view="home" name={data.customer.firstName} />
     <section className="home-section">
       <div className="section-title"><h2>Recent activity</h2><a href={href('activity')} className="text-link">See all <ChevronRight size={15} /></a></div>
       <div className="ledger-panel transaction-list">
@@ -234,7 +236,7 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
   const transactionId = params.get('transactionId');
   const context = path !== 'noura' ? undefined : accountId ? { sourceScreen: 'account' as const, accountId }
     : transactionId ? { sourceScreen: 'transaction' as const, transactionId } : undefined;
-  const home = !['analytics', 'activity', 'accounts', 'account', 'transaction', 'noura'].includes(path);
+  const home = !['analytics', 'activity', 'accounts', 'account', 'transaction', 'noura', 'plan', 'profile', 'insights', 'products', 'product'].includes(path);
 
   async function signOut() {
     setSigningOut(true);
@@ -265,6 +267,8 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
     {path !== 'noura' && <main key={path === 'transaction' || path === 'account' ? `${path}:${id}` : path} className="overview scroll-region">
       {home && <Overview data={data} balanceHidden={balanceHidden} onToggleBalance={() => setBalanceHidden(!balanceHidden)} />}
       {path === 'accounts' && <Accounts accounts={data.accounts} />}
+      {['plan', 'profile', 'insights'].includes(path) && <PlanningView view={path} name={data.customer.firstName} />}
+      {['products', 'product'].includes(path) && <Catalogue id={id} />}
       {path === 'account' && <AccountView id={id} />}
       {path === 'analytics' && <Analytics key={query} query={query} demoDate={data.demoDate} />}
       {path === 'activity' && <Activity query={query} accounts={data.accounts} />}
@@ -289,6 +293,12 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
       </a>
       <a aria-current={path === 'noura' ? 'page' : undefined} href={href('noura')}>
         <MessageCircle size={20} aria-hidden="true" />Ask Noura
+      </a>
+      <a aria-current={path === 'plan' ? 'page' : undefined} href={href('plan')}>
+        <Target size={20} aria-hidden="true" />Plan
+      </a>
+      <a aria-current={['profile', 'products', 'product'].includes(path) ? 'page' : undefined} href={href('profile')}>
+        <UserRound size={20} aria-hidden="true" />Profile
       </a>
     </nav>
   </>;
