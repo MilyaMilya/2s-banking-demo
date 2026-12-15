@@ -1,0 +1,38 @@
+[
+  {
+    "customerId": "emiliia",
+    "accountId": "emiliia-current",
+    "name": "Current account",
+    "lastFour": "0291",
+    "cardId": "emiliia-debit",
+    "cardLastFour": "4821",
+    "openingBalanceMinor": 3650000
+  },
+  {
+    "customerId": "emiliia",
+    "accountId": "emiliia-savings",
+    "name": "Savings account",
+    "lastFour": "7614",
+    "cardId": null,
+    "cardLastFour": null,
+    "openingBalanceMinor": 8875000
+  },
+  {
+    "customerId": "oleg",
+    "accountId": "oleg-current",
+    "name": "Current account",
+    "lastFour": "1946",
+    "cardId": "oleg-debit",
+    "cardLastFour": "7093",
+    "openingBalanceMinor": 2840000
+  },
+  {
+    "customerId": "oleg",
+    "accountId": "oleg-savings",
+    "name": "Savings account",
+    "lastFour": "5092",
+    "cardId": null,
+    "cardLastFour": null,
+    "openingBalanceMinor": 4960000
+  }
+]
