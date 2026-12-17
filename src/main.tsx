@@ -109,7 +109,7 @@ function Overview({ data, balanceHidden, onToggleBalance }: { data: HomeResponse
       </div>
       <a className="spending-note" href={href('accounts')}>View accounts <ChevronRight size={16} /></a>
     </section>
-    <a className="ask-tile" href={href('noura', { sourceScreen: 'home' })}>
+    <a className="ask-tile" href={href('noura')}>
       <span className="assistant-icon"><Sparkles size={21} aria-hidden="true" /></span>
       <span className="ask-tile-copy">
         <span className="assistant-label">AI banking assistant</span>
@@ -149,13 +149,6 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
   const [data, setData] = useState(initialData);
   const [balanceHidden, setBalanceHidden] = useState(initialData.hideHomeBalances);
   const { path, query } = useLocation();
-  const [chatDestination, setChatDestination] = useState(href('noura'));
-  useEffect(() => {
-    const chatParams = new URLSearchParams(query);
-    if (path === 'noura' && !chatParams.has('history')) {
-      setChatDestination(href('noura', Object.fromEntries(chatParams)));
-    }
-  }, [path, query]);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const refreshController = useRef<AbortController | null>(null);
@@ -212,7 +205,8 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
         });
       }} />}
     </main>}
-     {path === 'noura' && <Chat key={query} query={query} firstName={data.customer.firstName} />}
+    {path === 'noura' && <Chat key={query} query={query}
+      live={data.secondStackWidget ? { config: data.secondStackWidget, sessionVersion: data.sessionVersion } : undefined} />}
     <nav className="bottom-nav" aria-label="Main navigation">
       <a aria-current={home ? 'page' : undefined} href={href('home')}>
         <Home size={20} aria-hidden="true" />Home
@@ -220,7 +214,7 @@ function BankingApp({ initialData, onSignOut }: { initialData: HomeResponse; onS
       <a aria-current={['activity', 'transaction'].includes(path) ? 'page' : undefined} href={href('activity')}>
         <List size={20} aria-hidden="true" />Activity
       </a>
-      <a className="noura-tab" aria-current={path === 'noura' ? 'page' : undefined} href={chatDestination}>
+      <a className="noura-tab" aria-current={path === 'noura' ? 'page' : undefined} href={href('noura')}>
         <Sparkles size={20} aria-hidden="true" />Ask Noura
       </a>
       <a aria-current={path === 'plan' ? 'page' : undefined} href={href('plan')}>

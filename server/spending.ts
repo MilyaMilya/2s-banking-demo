@@ -89,10 +89,6 @@ function lastMonthSpending(rows: Transaction[]) {
   return { ...summary, amountMinor: fullyCovered(range) ? summary.amountMinor : null };
 }
 
-export function getLastMonthSpending(customerId: CustomerId) {
-  return lastMonthSpending(getRows(customerId));
-}
-
 function summarizeAccount(account: AccountFixture, rows: Transaction[]) {
   const owned = rows.filter((row) => row.accountId === account.accountId);
   const balanceMinor = owned.filter(completed).reduce((total, row) => total + debitOrCredit(row), account.openingBalanceMinor);
@@ -266,14 +262,15 @@ export function planningFigures(customerId: CustomerId, limits: Budget[], target
     };
   });
   const insights: Insight[] = [];
-  const subscriptions = today.filter(row => row.recurring && row.category === 'Entertainment & subscriptions');
+  const subscriptions = today.filter(row => scopeFilters.recurring(row) && row.category === 'Entertainment & subscriptions');
   if (subscriptions.length) {
+    const amountMinor = totalsFor(subscriptions).spendingMinor;
     insights.push({
       id: range.start + '-subscriptions', priority: 60, type: 'subscriptions',
       title: 'Recurring entertainment payments',
-      explanation: 'You’ve paid AED ' + formatAmount(totalsFor(subscriptions).spendingMinor)
-        + ' this month. Check which services you still use.',
+      explanation: 'Completed recurring purchases this month.',
       range, category: 'Entertainment & subscriptions', nextStep: 'Review payments',
+      evidence: { amountMinor, transactionIds: subscriptions.sort(newestFirst).slice(0, 10).map(row => row.transactionId) },
     });
   }
   for (const budget of budgets) {
@@ -290,15 +287,17 @@ export function planningFigures(customerId: CustomerId, limits: Budget[], target
   }
   const comparable = getComparison(rows, 'current', range);
   for (const item of breakdown(today, row => row.category ?? 'Uncategorized').slice(0, 3)) {
-    const categoryRows = rows.filter(row => row.category === item.name);
+    const categoryRows = rows.filter(row => (row.category ?? 'Uncategorized') === item.name);
+    const evidence = today.filter(row => scopeFilters.spending(row) && (row.category ?? 'Uncategorized') === item.name);
     const difference = comparable && comparable.current.end === range.end
       ? item.amountMinor - spendingFor(categoryRows, comparable) : 0;
     const trend = difference > 0 && comparable && past.filter(row => row.category === item.name).length >= planningRules.minimumTransactions
       ? ' That’s AED ' + formatAmount(difference) + ' more than the same days in ' + monthLabel(comparable.start) + '.' : '';
     insights.push({
       id: range.start + '-' + item.name, type: 'category', priority: trend ? 70 : 50,
-      title: item.name, explanation: 'Net spending this month is AED ' + formatAmount(item.amountMinor) + ' after refunds.' + trend,
+      title: item.name, explanation: 'Net spending this month after completed refunds.' + trend,
       range, category: item.name, nextStep: 'Review transactions',
+      evidence: { amountMinor: item.amountMinor, transactionIds: evidence.sort(newestFirst).slice(0, 10).map(row => row.transactionId) },
     });
   }
   const salary = months ? Math.floor(totalsFor(past).salaryMinor / months) : 0;

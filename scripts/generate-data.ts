@@ -1,9 +1,9 @@
+import '../server/env';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { accountsPath, demoDate, exchangeRates, fixturePath, monthStart, shiftDays, yearStart,
   type AccountFixture, type CustomerId, type FixtureTransaction } from '../server/demo';
 import type { Category } from '../shared/categories';
-import type { Currency } from '../shared/ledger';
 
 const seed = process.env.DEMO_SEED ?? 'nour-ledger-v1';
 const fixtureKey = createHash('sha256').update(seed).digest('hex').slice(0, 8);

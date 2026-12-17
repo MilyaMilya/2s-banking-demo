@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { change, type Budget, type Goal, type Insight, type Settings } from '../shared/planning';
+import { change, type Budget, type Goal, type Settings } from '../shared/planning';
 import { products } from '../shared/products';
 import { db } from './database';
 import { demoDate, type CustomerId } from './demo';
@@ -28,13 +28,12 @@ const save = db.prepare('INSERT INTO customer_plans VALUES (?, ?) ON CONFLICT(ow
 const events = db.prepare<[string], { day: string; visit: string; product: string; event: string }>(
   'SELECT day, visit, product, event FROM offer_events WHERE owner = ?');
 const log = db.prepare('INSERT OR IGNORE INTO offer_events (owner, day, visit, product, event) VALUES (?, ?, ?, ?, ?)');
-const seenRemoteInsights = new Map<CustomerId, Set<string>>();
 
 function stateFor(owner: CustomerId): State {
   const row = read.get(owner);
   return row ? JSON.parse(row.state) : {
     revision: 0, budgets: [], goals: [], dismissed: [],
-    settings: { marketing: true, personalized: true },
+    settings: {},
   };
 }
 
@@ -45,30 +44,20 @@ export function hideHomeBalances(owner: CustomerId) {
 export function planningView(owner: CustomerId) {
   const state = stateFor(owner);
   const { salary, insights, ...figures } = planningFigures(owner, state.budgets, state.goals);
-  return { ...figures, revision: state.revision, settings: state.settings,
+  return { ...figures, revision: state.revision, settings: { hideHomeBalances: state.settings.hideHomeBalances },
     insights: insights.filter(insight => !state.dismissed.includes(insight.id)).sort((a, b) => b.priority - a.priority) };
 }
 
-export function visibleRemoteInsights(owner: CustomerId, insights: Insight[]) {
-  const dismissed = new Set(stateFor(owner).dismissed);
-  const visible = insights.filter(item => !dismissed.has(item.id)).sort((a, b) => b.priority - a.priority);
-  const seen = seenRemoteInsights.get(owner) ?? new Set<string>();
-  for (const item of visible) seen.add(item.id);
-  seenRemoteInsights.set(owner, seen);
-  return visible;
-}
-
-export function hasInsight(owner: CustomerId, id: string, remote: boolean) {
-  if (!remote) return planningView(owner).insights.some(item => item.id === id);
-  return seenRemoteInsights.get(owner)?.has(id) === true && !stateFor(owner).dismissed.includes(id);
+function hasInsight(owner: CustomerId, id: string) {
+  return planningView(owner).insights.some(item => item.id === id);
 }
 
 const visitKey = (version: string) => createHash('sha256').update(version).digest('hex').slice(0, 16);
-export const customerKey = (owner: CustomerId) => createHash('sha256').update('demo-' + owner).digest('hex').slice(0, 16);
+const customerKey = (owner: CustomerId) => createHash('sha256').update('demo-' + owner).digest('hex').slice(0, 16);
 
-export const suggestOffer = db.transaction((owner: CustomerId, version: string, requested?: string) => {
+export const suggestOffer = db.transaction((owner: CustomerId, version: string) => {
   const state = stateFor(owner);
-  if (!state.settings.marketing || !state.settings.personalized || planningRules.sensitiveCustomers.includes(owner)) return null;
+  if (planningRules.sensitiveCustomers.includes(owner)) return null;
   const key = customerKey(owner);
   const visit = visitKey(version);
   const records = events.all(key);
@@ -77,7 +66,7 @@ export const suggestOffer = db.transaction((owner: CustomerId, version: string, 
   if (current) return records.some(row => row.product === current.product && row.event !== 'impression') ? null : current.product;
   if (today.length >= planningRules.dailyOffers) return null;
   const { salary } = planningFigures(owner, state.budgets, state.goals);
-  const eligible = products.filter(product => (!requested || product.id === requested) && product.minimumIncome <= salary &&
+  const eligible = products.filter(product => product.minimumIncome <= salary &&
     !records.some(row => row.product === product.id && (row.day === demoDate || row.event !== 'impression')));
   const offer = eligible.sort((a, b) => b.priority - a.priority)[0];
   if (!offer) return null;
@@ -87,7 +76,7 @@ export const suggestOffer = db.transaction((owner: CustomerId, version: string, 
 });
 
 export const updateSchema = z.strictObject({ revision: z.number().int().nonnegative(), change });
-export const updatePlan = db.transaction((owner: CustomerId, version: string, input: z.infer<typeof updateSchema>, remote = false) => {
+export const updatePlan = db.transaction((owner: CustomerId, version: string, input: z.infer<typeof updateSchema>) => {
   const state = stateFor(owner);
   if (state.revision !== input.revision) return 'Your plan changed. Refresh to see the latest version.';
   const edit = input.change;
@@ -109,7 +98,7 @@ export const updatePlan = db.transaction((owner: CustomerId, version: string, in
       state.settings = { ...state.settings, ...edit.item };
       break;
     case 'dismiss':
-      if (!hasInsight(owner, edit.id, remote)) return 'This insight is no longer available.';
+      if (!hasInsight(owner, edit.id)) return 'This insight is no longer available.';
       state.dismissed.push(edit.id);
       break;
     case 'feedback': {
@@ -132,5 +121,4 @@ export function resetPlanning(owner: CustomerId) {
   db.prepare('DELETE FROM customer_plans WHERE owner=?').run(owner);
   db.prepare('DELETE FROM offer_events WHERE owner=?').run(customerKey(owner));
   save.run(owner, JSON.stringify({ ...stateFor(owner), revision }));
-  seenRemoteInsights.delete(owner);
 }

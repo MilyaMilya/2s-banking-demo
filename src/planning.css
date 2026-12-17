@@ -21,7 +21,8 @@
 .plan-editor .primary-button { min-width: 55%; }
 .plan-editor label { margin-top: 4px; }
 .planning input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--emerald); }
-.plan-card.offer { background: #ede7d4; border-color: #ded1b3; }
+.plan-offer { display: grid; gap: 4px; background: #ede7d4; border: 1px solid #ded1b3; border-radius: 8px; padding: 12px; margin-top: 4px; }
+.plan-offer h4 { margin: 0; font-size: 16px; }
 .plan-card .advice { background: #e6eee3; padding: 11px; border-radius: 8px; }
 .plan-card dt { text-transform: capitalize; }
 .bottom-nav .noura-tab { background: var(--emerald); color: var(--white); }

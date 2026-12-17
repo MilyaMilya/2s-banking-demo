@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, Plus, Sparkles, Target, Wallet } from 'lucide-react';
 import { categoryNames, type Category } from '../shared/categories';
-import type { Budget, Goal, Planning, Change, Insight, Settings } from '../shared/planning';
+import { insightResponse, type Budget, type Goal, type Planning, type Change, type Insight } from '../shared/planning';
 import { products } from '../shared/products';
 import { DemoSettings } from './chat';
 import { errorMessage, sendJson, useRead } from './api';
@@ -74,7 +74,7 @@ function Advice({ id }: { id: string }) {
   return <>
     <button type="button" className="text-link" disabled={pending} onClick={ask}>
       <Sparkles size={15} aria-hidden="true" />
-      {pending ? 'Checking…' : 'Ask Noura for a suggested budget'}
+      {pending ? 'Checking…' : 'Show suggested budget'}
     </button>
     {message && <p className="advice" role="status">{message}</p>}
   </>;
@@ -138,22 +138,29 @@ function Plan({ data, save }: { data: Planning; save: Save }) {
 }
 
 function Offer({ save }: { save: Save }) {
-  const [id, setId] = useState<string>();
+  const [product, setProduct] = useState<(typeof products)[number]>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     sendJson('/api/assistant/recommendations', 'POST', {}, controller.signal)
-      .then(result => setId(result.product))
+      .then(result => {
+        if (controller.signal.aborted) return;
+        const offer = products.find(item => item.id === result.product);
+        if (result.product !== null && !offer) throw new Error('Unknown product recommendation.');
+        setProduct(offer);
+      })
       .catch(() => { if (!controller.signal.aborted) setError('Couldn’t load suggestions.'); });
     return () => controller.abort();
   }, [attempt]);
-  if (error) return <ReadStatus error={error} onRetry={() => { setError(''); setAttempt(attempt + 1); }} />;
-  const product = products.find(item => item.id === id);
+  if (error) return <section className="plan-offer">
+    <p role="status">{error}</p>
+    <button type="button" className="text-link" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry suggestion</button>
+  </section>;
   if (!product) return null;
-  return <article className="ledger-panel plan-card offer">
-    <small>Suggested by Noura · Illustrative</small>
-    <h3>{product.name}</h3><p>{product.copy}</p>
+  return <section className="plan-offer" aria-label="Product suggestion">
+    <small>Product suggestion · Illustrative</small>
+    <h4>{product.name}</h4><p>{product.copy}</p>
     <a href={href('product', { id: product.id })} className="text-link">View product <ChevronRight size={15} /></a>
     <div className="plan-actions">
       {(['helpful', 'irrelevant', 'dismiss'] as const).map(value => <button className="text-link" key={value}
@@ -161,25 +168,32 @@ function Offer({ save }: { save: Save }) {
         {{ helpful: 'Helpful', irrelevant: 'Not relevant', dismiss: 'Dismiss offer' }[value]}
       </button>)}
     </div>
-  </article>;
+  </section>;
 }
 
 function Insights({ home, save }: { home: boolean; save: Save }) {
-  const { data, error, reload } = useRead<{ insights: Insight[] }>('/api/assistant/insights');
-  if (!data) return <ReadStatus error={error} onRetry={reload} />;
-  const items = home ? data.insights.slice(0, 1) : data.insights;
+  const { data, error, reload } = useRead<unknown>('/api/assistant/insights');
+  if (data === undefined) return <ReadStatus error={error} onRetry={reload} />;
+  const result = insightResponse.safeParse(data);
+  if (!result.success) return <ReadStatus error="Spending insights are temporarily unavailable." onRetry={reload} />;
+  const { insights } = result.data;
+  const items = home ? insights.slice(0, 1) : insights;
   if (!items.length) return <p className="plan-empty">You’re caught up.</p>;
-  return items.map(item => <InsightCard key={item.id} item={item} save={save} />);
+  const offerCard = home ? undefined : items.find(item => item.type === 'category' && item.evidence);
+  return items.map(item => <InsightCard key={item.id} item={item} save={save} showOffer={item.id === offerCard?.id} />);
 }
 
-function InsightCard({ item, save }: { item: Insight; save: Save }) {
+function InsightCard({ item, save, showOffer }: { item: Insight; save: Save; showOffer: boolean }) {
   return <article className="ledger-panel plan-card">
-    <small>{rangeLabel(item.range)}</small><h3>{item.title}</h3><p>{item.explanation}</p>
+    <small>{rangeLabel(item.range)}</small><h3>{item.title}</h3>
+    {item.evidence && <strong>{aed(item.evidence.amountMinor)}</strong>}
+    <p>{item.explanation}</p>
     <a className="text-link" href={href('activity', { ...item.range, scope: item.type === 'subscriptions' ? 'recurring' : 'spending', category: item.category })}>{item.nextStep} <ChevronRight size={14} /></a>
     <div className="plan-actions">
       <a className="text-link" href={href('noura', { insightId: item.id })}>Ask Noura</a>
       <button className="text-link" onClick={() => save({ action: 'dismiss', id: item.id })}>Dismiss insight</button>
     </div>
+    {showOffer && <Offer save={save} />}
   </article>;
 }
 
@@ -214,7 +228,6 @@ export function PlanningView({ view, customer, onBalancePreference }: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [notice, setNotice] = useState('');
-  const [pendingSettings, setPendingSettings] = useState<Settings>();
   useEffect(() => {
     if (view === 'plan') return;
     window.addEventListener('focus', reload);
@@ -223,13 +236,12 @@ export function PlanningView({ view, customer, onBalancePreference }: {
 
   if (!data) return <ReadStatus error={error} onRetry={reload} />;
   const { revision } = data;
-  const settings = pendingSettings ?? data.settings;
+  const { settings } = data;
   async function save(change: Change) {
     if (busy) return false;
     setBusy(true);
     setProblem('');
     setNotice('');
-    if (change.action === 'preferences') setPendingSettings(change.item);
     try {
       await sendJson('/api/plan', 'PATCH', { revision, change });
       if (change.action === 'preferences' && change.item.hideHomeBalances !== data?.settings.hideHomeBalances) {
@@ -242,7 +254,6 @@ export function PlanningView({ view, customer, onBalancePreference }: {
       setProblem(errorMessage(error, 'Couldn’t save changes. Please try again.'));
       return false;
     } finally {
-      setPendingSettings(undefined);
       setBusy(false);
     }
   }
@@ -250,16 +261,16 @@ export function PlanningView({ view, customer, onBalancePreference }: {
   const goal = data.goals[0];
   const insightsView = view === 'insights';
   return <fieldset disabled={busy} className="planning">
-    {view !== 'home' && <PageHeading title={insightsView ? 'AI insights' : view === 'plan' ? 'Plan' : 'Profile'}
+    {view !== 'home' && <PageHeading title={insightsView ? 'Spending insights' : view === 'plan' ? 'Plan' : 'Profile'}
       back={insightsView ? href('home') : undefined}>
-      {insightsView ? 'Spending patterns and recommendations from Noura.' : view === 'plan' ? rangeLabel(data.range) : null}
+      {view === 'plan' ? rangeLabel(data.range) : null}
     </PageHeading>}
     {notice && <p className="muted-copy" role="status">{notice}</p>}
     {problem && <p className="inline-error" role="alert">{problem}</p>}
     {view === 'plan' && <Plan data={data} save={save} />}
     {view === 'home' && <>
       <div className="section-title">
-        <h2><Sparkles size={16} aria-hidden="true" />AI insights</h2>
+        <h2>Spending insights</h2>
         <a className="text-link" href={href('insights')}>See all insights <ChevronRight size={15} /></a>
       </div>
       <Insights home save={save} />
@@ -269,32 +280,17 @@ export function PlanningView({ view, customer, onBalancePreference }: {
         {goal && <p>{goal.name} · {aed(goal.saved)} of {aed(goal.target)}</p>}
       </a>}
     </>}
-    {insightsView && <>
-      <Insights home={false} save={save} />
-      {settings.marketing && settings.personalized && <Offer save={save} />}
-      <a className="text-link" href={href('profile')}>Manage recommendations</a>
-    </>}
+    {insightsView && <Insights home={false} save={save} />}
     {view === 'profile' && <>
       <article className="ledger-panel plan-card">
         <h3>{customer.name}</h3><p>{customer.contact}</p><p>Reporting currency · AED</p>
         <label className="preference">
           Hide balances on Home by default
           <input type="checkbox" checked={!!settings.hideHomeBalances} onChange={() => save({
-            action: 'preferences', item: { ...settings, hideHomeBalances: !settings.hideHomeBalances },
+            action: 'preferences', item: { hideHomeBalances: !settings.hideHomeBalances },
           })} />
         </label>
         <a className="text-link" href={href('products')}>Product catalogue <ChevronRight size={16} /></a>
-      </article>
-      <article className="ledger-panel plan-card">
-        <h3>Recommendations</h3>
-        {(['marketing', 'personalized'] as const).map(key => <label key={key} className="preference">
-          {key === 'marketing' ? 'Marketing consent' : 'Personalized recommendations'}
-          <input type="checkbox" checked={settings[key]} onChange={() => save({
-            action: 'preferences', item: { ...settings, [key]: !settings[key] },
-          })} />
-        </label>)}
-        <p className="muted-copy">Enable both to see eligible offers in Insights.</p>
-        <a className="text-link" href={href('insights')}>View insights <ChevronRight size={16} /></a>
       </article>
       <DemoSettings date={dayLabel(data.range.end)} />
     </>}
