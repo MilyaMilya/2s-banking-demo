@@ -10,6 +10,10 @@ export function setViewSession(version?: string) {
   viewRevision++;
 }
 
+export function isViewSession(version: string) {
+  return version === viewVersion;
+}
+
 export function announceSessionChange() {
   try {
     localStorage.setItem(sessionChangeKey, crypto.randomUUID());

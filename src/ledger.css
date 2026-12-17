@@ -1,5 +1,5 @@
-.overview a, .bottom-nav a, .chat-screen a { color: inherit; text-decoration: none; }
-.overview a:focus-visible, .bottom-nav a:focus-visible, .chat-screen a:focus-visible, select:focus-visible {
+.overview a, .bottom-nav a { color: inherit; text-decoration: none; }
+.overview a:focus-visible, .bottom-nav a:focus-visible, select:focus-visible {
   outline: 2px solid #657b46;
   outline-offset: 2px;
 }
@@ -59,6 +59,7 @@
   font-weight: 680;
   padding: 0;
 }
+.text-link { min-height: 38px; }
 .back-link { min-height: 30px; margin: -9px 0 5px; }
 .text-link:hover, .back-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .muted-copy, .comparison-copy { color: var(--muted); font-size: 12px; line-height: 1.45; }
@@ -182,13 +183,12 @@
 .full-width { grid-column: 1 / -1; }
 .detail-list { margin: 7px 0; font-size: 12px; }
 .detail-list div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--stroke); }
-.detail-list dt { color: var(--muted); }
+.detail-list dt { flex-shrink: 0; color: var(--muted); }
 .detail-list dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
-.detail-list a { text-decoration: underline; text-underline-offset: 3px; }
+.detail-list a { display: inline-block; margin: -8px 0; padding: 8px 0; text-decoration: underline; text-underline-offset: 3px; }
 .ledger-actions { display: grid; gap: 7px; margin-top: 9px; }
 .category-editor { display: grid; gap: 10px; }
 .category-editor > .muted-copy { margin: 0; }
 .category-editor > .text-link { justify-self: start; min-height: 30px; }
 .category-saved { color: #2e624d; font-size: 12px; margin-bottom: 8px; }
 .related-transactions h2 { margin: 4px 0 8px; }
-.chat-evidence { margin-top: 8px; }

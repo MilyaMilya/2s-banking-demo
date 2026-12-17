@@ -8,17 +8,16 @@ flowchart LR
   Ledger --> Fixtures["Synthetic JSON ledgers"]
   Ledger --> State["SQLite demo state"]
   App --> State
-  App --> Agent["Validated agent HTTP client"]
-  Agent -->|Mock mode| Mock["Local mock HTTP handlers"]
-  Agent -->|Remote mode| Service["Compatible external service"]
-  Mock --> Ledger
+  Browser -->|Embedded chat| Widget["SecondStack chat widget"]
+  App -->|Request a token for the demo account| SecondStack["SecondStack Agents API"]
+  Widget --> SecondStack
 ```
 
 - `src/` contains the banking screens, hash navigation, phone frame and Noura UI. Fonts and imagery ship with the application. Refresh preserves the current route while the session is active.
-- `server/index.ts` handles sign-in, scoped banking APIs and agent proxies. The customer session determines the ledger and all saved state. Conversation IDs and contextual record IDs are checked against the signed-in customer.
-- `server/spending.ts` handles financial figures and `server/planning.ts` handles plan state and offers. Browser screens and mock replies consume these server calculations.
-- `data/` contains generated account and transaction fixtures. SQLite stores category edits, plans, preferences, insight dismissals, offer events, conversations and ratings. The generator lives in `scripts/generate-data.ts`.
-- `shared/` contains ledger types, plan schemas, agent schemas and the fictional product catalogue. The browser and server share those contracts.
-- `server/agent-client.ts` chooses mock or remote transport, validates the response and logs request IDs, status and latency. `server/conversations.ts` stores replies and ratings per customer. A reset increments a generation counter so a reply still in flight cannot restore deleted history.
+- `server/index.ts` handles sign-in, scoped banking APIs, chat drafts and widget tokens. The customer session determines the ledger and all saved state. Record IDs are checked against the signed-in customer.
+- `server/spending.ts` handles financial figures and `server/planning.ts` handles plan state and offers. Browser screens and chat drafts use these server calculations.
+- `data/` contains generated account and transaction fixtures. SQLite stores category edits, plans, preferences, insight dismissals and offer events. The generator lives in `scripts/generate-data.ts`.
+- `shared/` contains ledger types, plan schemas, API schemas and access to the product catalogue in `data/products.json`. The browser and server share those contracts.
+- `server/secondstack.ts` checks the SecondStack settings and requests short-lived tokens for the widget. `server/env.ts` loads `.env` before the other modules. `server/reset.ts` clears one customer’s saved demo data.
 
-Express holds demo sessions in memory. A server restart signs users out and retains SQLite state. The browser loads assets and calls APIs from the same local origin. Default mock mode also keeps agent traffic local.
+Express holds demo sessions in memory. A server restart signs users out and retains SQLite state. The browser loads assets and calls APIs from the same local origin. Chat connects to SecondStack.

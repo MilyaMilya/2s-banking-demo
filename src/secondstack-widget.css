@@ -1,0 +1,21 @@
+.secondstack-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.secondstack-chat > * { flex-shrink: 0; }
+.secondstack-chat > header { padding: 12px 20px; border-bottom: 1px solid var(--stroke); }
+.secondstack-chat > header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.secondstack-chat > .inline-error { margin: 8px 16px; }
+.secondstack-draft { display: grid; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--stroke); }
+.secondstack-draft textarea { width: 100%; padding: 8px; border: 1px solid var(--stroke); border-radius: 8px; color: var(--ink); font: inherit; font-size: 14px; resize: vertical; }
+.secondstack-draft > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.secondstack-draft .primary-button { width: auto; }
+.northwind-call { padding: 8px 20px; font-size: 12px; border-bottom: 1px solid var(--stroke); overflow-wrap: anywhere; }
+.northwind-call summary { cursor: pointer; font-weight: 650; }
+.northwind-call p { color: var(--muted); margin-top: 4px; }
+.northwind-call-error { color: #a13c2a; }
+.secondstack-notice { padding: 8px 20px; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--stroke); }
+.secondstack-chat > .secondstack-widget { flex: 1 1 0; min-height: 0; }
+.secondstack-draft ~ .secondstack-widget { min-height: 240px; }
+.secondstack-widget secondstack-agent { display: block; width: 100%; height: 100%; }
+/* On a phone, the keyboard leaves little room, so give the space to the question. */
+@media (max-width: 599px) {
+  .device:has(.secondstack-draft:focus-within) .bottom-nav { display: none; }
+}

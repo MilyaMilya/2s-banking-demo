@@ -9,7 +9,7 @@ export default defineConfig({
   cacheDir: localPath('./node_modules/.vite'),
   server: {
     fs: {
-      allow: [localPath('./src'), localPath('./shared'), localPath('./node_modules')],
+      allow: [localPath('./src'), localPath('./shared'), localPath('./data/products.json'), localPath('./node_modules')],
     },
   },
   build: {

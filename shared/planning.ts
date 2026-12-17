@@ -10,7 +10,7 @@ const goal = z.strictObject({
   id: z.uuid(), name: z.string().trim().min(1).max(60), target: amount,
   saved: amount.or(z.literal(0)), date: z.iso.date(),
 }).refine(item => item.saved <= item.target);
-const preferences = z.strictObject({ marketing: z.boolean(), personalized: z.boolean(), hideHomeBalances: z.boolean().optional() });
+const preferences = z.strictObject({ hideHomeBalances: z.boolean() });
 export const change = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('budget'), item: budget }),
   z.strictObject({ action: z.literal('goal'), item: goal }),
@@ -22,13 +22,17 @@ export const change = z.discriminatedUnion('action', [
 export type Change = z.infer<typeof change>;
 export type Budget = z.infer<typeof budget>;
 export type Goal = z.infer<typeof goal>;
-export type Settings = z.infer<typeof preferences>;
+export type Settings = Partial<z.infer<typeof preferences>>;
 export const insightResponse = z.strictObject({
   requestId: z.uuid(),
   insights: z.array(z.strictObject({
     id: z.string().min(1).max(150), type: z.enum(['budget', 'category', 'subscriptions']), priority: z.number(),
     title: z.string(), explanation: z.string(), range: z.object({ start: z.iso.date(), end: z.iso.date() }),
     category: z.string().optional(), nextStep: z.string(),
+    evidence: z.strictObject({
+      amountMinor: z.number().int(),
+      transactionIds: z.array(z.string().min(1)).min(1).max(10),
+    }).optional(),
   })),
 });
 export type Insight = z.infer<typeof insightResponse>['insights'][number];

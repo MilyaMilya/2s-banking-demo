@@ -180,9 +180,9 @@ Provide a single development startup command:
 
 The command should start both frontend and backend.
 
-After initial dependency installation, the prototype should work locally
-without external services, API keys, cloud infrastructure or internet
-access.
+After initial dependency installation, the banking screens should work
+locally without external services, API keys, cloud infrastructure or
+internet access. Chat needs internet access and SecondStack settings.
 
 Do not introduce:
 
@@ -246,7 +246,7 @@ Customer isolation must cover:
 - Balances
 - Budgets
 - Savings goals
-- Assistant conversations
+- Assistant chats
 - Insights
 - Preferences
 - Recommendations
@@ -482,16 +482,16 @@ and relationships.
 ### Suggested data files
 
 data/
-  customers.json
   accounts.json
-  cards.json
   transactions-emiliia.json
   transactions-oleg.json
-  categories.json
-  exchange-rates.json
   products.json
 
-Keep customer financial fixtures on the server side.
+Cards are part of accounts.json. Demo profiles and exchange rates live in
+server/demo.ts, and categories in shared/categories.ts.
+
+Keep customer financial fixtures on the server side. The agent's bank
+server uses a copy of the same files. See the [TODO](TODO.md).
 
 ## 6. Application navigation
 
@@ -741,65 +741,24 @@ Include:
 - Masked contact details.
 - Account preferences.
 - Default reporting currency.
-- Marketing consent toggle.
-- Personalized recommendation preferences.
-- Conversation history management.
 - Logout.
 
 Provide a discreet, clearly separated demo settings section with:
 
 - Reset current customer's demo data.
-- Reset assistant conversation.
 - View demo data date.
 
 Require confirmation for destructive resets.
 
 ## 8. AI assistant and agent integration
 
-IMPORTANT: Actual AI agents will be developed separately.
-
-Do not implement an LLM, a multi-agent framework, advanced intent
-classification, semantic retrieval or a production recommendation engine.
-
-Implement the customer-facing experience, HTTP integration contracts
-and functional mock responses.
-
-The interface must be ready to connect to external agents later
-without rewriting the UI.
+The AI agent is built in SecondStack. Don't implement an LLM, a
+multi-agent framework or intent classification in this repository.
 
 ### 8.1 Assistant experience
 
-Create a dedicated full-screen conversational interface for Noura.
-
-Include:
-
-- Branded assistant avatar.
-- Personalized welcome message.
-- One suggested question in mock mode.
-- Conversation history.
-- Customer and assistant message bubbles.
-- Typing/loading indicator.
-- Message composer.
-- Send button.
-- New conversation action.
-- Helpful error messages.
-- Positive and negative feedback controls.
-
-Support rich response components:
-
-- Text answers.
-- Financial metric cards.
-- Category breakdowns.
-- Small interactive charts.
-- Transaction lists.
-- Budget progress cards.
-- Savings projections.
-- Product cards.
-- Information notices.
-- Clarification options.
-- Navigation buttons.
-
-Navigation buttons may open relevant application screens.
+Show Noura as the SecondStack chat widget in the **Ask Noura** tab. The
+widget provides messages, history, the composer and new conversations.
 
 The assistant must not directly execute financial actions or modify
 budgets, goals or transaction categories through chat in this version.
@@ -819,148 +778,23 @@ Allow customers to open Noura from:
 - A proactive insight.
 - A banking product.
 
-Pass structured context to the assistant when opened from another screen.
+Open the widget with an editable draft question about the selected item.
+Send it only when the customer selects **Send**. The agent decides which
+data to look up.
 
-Pass the source screen and relevant identifiers for future agent use.
+### 8.3 Integration
 
-### 8.3 HTTP integration architecture
+Keep the Application credential on the server and issue a short-lived
+widget token for the signed-in demo account. See
+[chat setup](agent-integration.md#secondstack-chat-widget).
 
-All assistant interactions must use real HTTP requests, including
-interactions with the mock implementation.
+If chat isn't set up or is unavailable, keep the banking screens working.
 
-Use the following logical flow:
+Spending insights, budget guidance and product recommendations use the
+NOUR backend's rules until the private agent tasks are built. See the
+[widget spec](SECONDSTACK_WIDGET_SPEC.md).
 
-Mobile UI
-→ Application backend
-→ Agent HTTP client
-→ Mock agent endpoint or external agent endpoint
-
-Keep the frontend independent of the agent implementation.
-
-The application backend should expose routes similar to:
-
-POST /api/assistant/chat
-GET  /api/assistant/insights
-GET  /api/assistant/recommendations
-GET  /api/assistant/conversations
-GET  /api/assistant/conversations/:id
-POST /api/assistant/feedback
-
-Implement local mock agent HTTP handlers under a separate route namespace,
-such as:
-
-POST /mock-agents/chat
-POST /mock-agents/insights
-POST /mock-agents/recommendations
-
-The mock handlers may run inside the same Node.js process.
-
-Avoid introducing another independently deployed application.
-
-Protect mock agent routes from unauthenticated direct access and
-unauthorized customer selection.
-
-Provide configuration similar to:
-
-AGENT_MODE=mock
-AGENT_BASE_URL=http://localhost:3001/mock-agents
-AGENT_TIMEOUT_MS=15000
-AGENT_API_KEY=
-
-Support switching to:
-
-AGENT_MODE=remote
-
-Keep remote credentials on the server.
-
-Use a small, clearly defined integration module for external agent
-communication.
-
-Do not scatter agent URLs or HTTP request logic across UI components.
-
-The mock and remote implementations must use the same request and
-response schemas.
-
-Keep agent request payloads minimal. Do not automatically transmit the
-entire transaction history with every message.
-
-Document how a future agent can retrieve authorized transaction data
-and customer context.
-
-### 8.4 Example agent request
-
-{
-  "requestId": "req_001",
-  "conversationId": "conv_001",
-  "customerId": "customer_001",
-  "message": "How much did I spend last month?",
-  "locale": "en-AE",
-  "reportingCurrency": "AED",
-  "asOfDate": "2026-12-15",
-  "context": {
-    "sourceScreen": "spending",
-    "category": null,
-    "accountId": null,
-    "transactionId": null
-  }
-}
-
-The backend must populate and validate customer identity using the
-authenticated session.
-
-### 8.5 Example agent response
-
-{
-  "requestId": "req_001",
-  "conversationId": "conv_001",
-  "status": "success",
-  "message": "You spent AED 1,250 in November.",
-  "components": [
-    {
-      "type": "metric",
-      "title": "Net spending",
-      "amountMinor": 125000,
-      "currency": "AED"
-    },
-    {
-      "type": "navigation",
-      "label": "View transactions",
-      "destination": "transactions",
-      "filters": {
-        "month": "2026-11"
-      }
-    }
-  ],
-  "suggestedQuestions": [],
-  "disclosures": []
-}
-
-The numeric values above are illustrative.
-
-Actual financial values returned by mock endpoints must be calculated
-from the authenticated customer's dataset.
-
-Define TypeScript types and runtime validation for requests and responses.
-
-Render only supported component types and allowlisted navigation
-destinations.
-
-Provide graceful fallback behavior for unsupported response components.
-
-### 8.6 Mock assistant scenarios
-
-Implement one suggested question for both customers.
-
-> How much did I spend last month?
-
-Send it through the HTTP integration in section 8.3. Use the signed-in
-customer's transactions for the previous completed calendar month.
-Show the amount, period and a link to the matching transactions.
-
-For other messages, point the customer to the supported question.
-Leave additional scenarios, follow-up reasoning, intent recognition and
-clarification to the upcoming agent implementation.
-### 8.7 Proactive insights
+### 8.4 Proactive insights
 
 Display personalized insights outside the chat interface.
 
@@ -992,16 +826,19 @@ Display only the most relevant one or two insights on Home.
 
 Provide access to additional insights through a detail screen.
 
-Implement simple deterministic prioritization for the mock data.
-
-Leave advanced pattern detection, scoring, reliability assessment and
-personalization to the future insight agent.
+Use simple rules for insights and their order until the private agent
+tasks are built. After that, the agent writes the spending and
+recurring-payment insights, and NOUR shows its text and figures as
+returned. NOUR sets the card IDs and priority, and budget warnings keep
+using its rules.
 
 ## 9. Financial calculation rules
 
-Use one shared backend calculation module for the dashboard, charts,
-budgets and mock assistant. Identical filters and periods must yield
-identical results throughout the app.
+In the app, use one shared backend calculation module for the dashboard,
+charts, budgets and chat drafts. The agent's bank server has its own
+calculations and follows the same [rules](business-rules.md). Identical
+filters and periods must yield identical results in both, apart from
+category edits, which are saved only in the app.
 
 ### Periods and evidence
 
@@ -1040,20 +877,21 @@ file. Document provisional assumptions and label estimates clearly.
 
 Show an unavailable estimate if required inputs are missing or a divisor
 is zero. Keep illustrative thresholds distinct from client-approved rules.
+
 ## 10. Banking product recommendations and guardrails
 
 Implement enough deterministic checks to demonstrate the intended
 customer experience.
 
-Leave the full recommendation engine to future agent development.
+The app's rules choose the offer until the private agent tasks are built.
+After that, the agent chooses from the eligible products NOUR sends. The
+prototype doesn't need marketing consent.
 
 ### Product recommendations
 
 Support:
 
-- Customer marketing consent.
-- Opt-out preferences.
-- Simple mock eligibility conditions.
+- Simple illustrative eligibility conditions.
 - Bank-defined product priority.
 - Recommendation frequency limits.
 - Repetition suppression.
@@ -1073,8 +911,8 @@ Use a predefined customer context flag for suppression in the demo.
 
 Do not build a general-purpose emotion detection model.
 
-Customers should still be able to request factual product information
-when marketing consent is disabled.
+Customers can always request factual product information, including when
+offers are suppressed.
 
 Use product descriptions and terms from the local product catalogue.
 
@@ -1086,7 +924,8 @@ Implement appropriate prototype-level safeguards:
 
 - Mask sensitive account and card information.
 - Enforce server-side customer data isolation.
-- Validate incoming requests and agent responses.
+- Validate incoming requests and the format of agent responses. Don't
+  recheck the agent's figures.
 - Avoid exposing internal instructions or implementation details.
 - Prevent unsupported assistant actions.
 - Reject requests for another customer's information.
@@ -1107,22 +946,19 @@ Keep error handling lightweight for the live demo.
 - Show a loading indicator and prevent duplicate submissions while waiting.
 - If an agent request fails, times out or returns an invalid response,
   show one friendly message and allow the user to send the request again.
-  Keep banking screens usable and respect the configured agent mode.
+  Keep banking screens usable.
 - Preserve navigation and saved state across refreshes. Discard stale
   responses after logout or a customer switch.
+
 ## 12. Monitoring and future integration
 
 Implement lightweight local logging for:
 
-- Agent request IDs.
-- Conversation IDs.
-- Agent operation type.
-- Response status.
-- Response latency.
-- Customer feedback.
-- Recommendation impressions.
-- Recommendation dismissals.
-- Guardrail events.
+- Request ID, operation type, status and latency of private agent tasks.
+- Recommendation impressions, dismissals and feedback.
+
+Chat runs in SecondStack, so NOUR doesn't log conversation IDs, chat
+feedback or chat guardrail events.
 
 Use pseudonymous customer identifiers.
 
@@ -1130,7 +966,7 @@ Avoid unnecessary raw message and financial payload logging.
 
 Keep the implementation small.
 
-Document future integration points for:
+Document [future integration points](agent-integration.md#future-integration) for:
 
 - Conversational orchestration.
 - Financial calculation services.
@@ -1148,39 +984,24 @@ Do not implement those external platforms or model integrations.
 
 Use a simple structure similar to:
 
-src/
-  components/
-  screens/
-  features/
-  hooks/
-  services/
-  styles/
-  types/
-
-server/
-  routes/
-  auth/
-  calculations/
-  agents/
-    agentClient.ts
-    mock/
-    contracts/
-  storage/
-
-data/
-  fixtures/
-  reference/
-
+src/       screens, navigation and the chat widget
+server/    sign-in, APIs, calculations, saved state and widget tokens
+shared/    types and schemas used by both
+data/      synthetic ledgers, accounts and products
 scripts/
   generate-data.ts
 
 docs/
+  TODO.md
+  PROTOTYPE_SPEC.md
+  SECONDSTACK_WIDGET_SPEC.md
   architecture.md
   agent-integration.md
   data-dictionary.md
   business-rules.md
   demo-guide.md
 
+AGENTS.md
 README.md
 .env.example
 package.json
@@ -1200,11 +1021,11 @@ unit tests, test frameworks and automated test suites for this prototype.
   refresh the page, and check that logout clears the previous user's data.
 - Check the spending chart against its transaction list. Spot-check a
   refund and a pending payment.
-- Ask the single suggested question. Confirm an HTTP request is made
-  and the reply matches last month's spending for the signed-in customer.
+- Ask Noura "How much did I spend last month?" and compare the reply
+  with Home for the signed-in customer.
 - Search for a transaction, change its category and restore it.
 - Save a budget or goal, refresh and check that the update persists.
-- Open a proactive insight and verify that opting out hides promotional offers.
+- Open a proactive insight and check that dismissing its offer hides it.
 
 Visual quality:
 
@@ -1232,8 +1053,8 @@ Provide the following:
 2. Generated JSON transaction datasets for both customers.
 3. Reproducible synthetic data generation script.
 4. Functional local backend.
-5. Mock agent HTTP endpoints.
-6. Configurable remote agent HTTP client.
+5. Chat draft endpoint.
+6. Configurable SecondStack chat widget.
 7. Typed agent request and response contracts.
 8. Example API requests and responses.
 9. Short manual checklist in the README.
@@ -1256,7 +1077,7 @@ Include exact commands for:
 - Regenerating transactions.
 - Resetting demo data.
 - Performing the manual demo check.
-- Configuring external agent endpoints.
+- Configuring the SecondStack chat widget.
 
 Include a short explanation of how the frontend, backend, JSON fixtures,
 SQLite state and future agents interact.
@@ -1274,7 +1095,7 @@ Prepare a repeatable five-minute demonstration covering:
 7. Review subscriptions and potential savings.
 8. Create or update a budget.
 9. Review a savings goal.
-10. Demonstrate a product recommendation and marketing consent.
+10. Demonstrate an illustrative product recommendation.
 11. Log out and sign in as Oleg.
 12. Demonstrate how the financial data and insights change.
 
@@ -1293,8 +1114,8 @@ Work autonomously through these stages:
 5. Implement authentication and customer isolation.
 6. Implement shared financial calculations.
 7. Build the core banking screens.
-8. Implement agent contracts and mock HTTP endpoints.
-9. Connect assistant conversations and proactive insights.
+8. Connect the SecondStack chat widget.
+9. Connect chat drafts and proactive insights.
 10. Add persistence, guardrails and error handling.
 11. Build the app and manually verify the main demo journey.
 12. Inspect the visual result and improve the design.

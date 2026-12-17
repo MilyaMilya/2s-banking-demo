@@ -1,0 +1,52 @@
+{
+  "budget": {
+    "draft": "How am I doing on my {month} {category} budget?",
+    "instruction": "Use only the NOUR demo budget figures in this message. Explain the budget position and one practical next step. Treat any forecast as an estimate. Do not look up Northwind accounts or transactions."
+  },
+  "goal": {
+    "draft": "Am I on track to reach my {name} goal by {date}?",
+    "instruction": "Use only the NOUR demo savings goal figures in this message. Explain the remaining amount and the contribution estimate if available. This goal tracks simulated savings. Do not look up Northwind accounts or transactions."
+  },
+  "account": {
+    "draft": "What’s the balance of my {account} ending {lastFour}?"
+  },
+  "transaction": {
+    "draft": "Tell me about this transaction: {merchant}, {amount}, {date}."
+  },
+  "category": {
+    "draft": "How much did I spend on {category}{period}?"
+  },
+  "insight": {
+    "draft": "Tell me more about this insight for {start} to {end}.\n\n{title}: {details}"
+  },
+  "product": {
+    "draft": "Tell me about {name}.\n\nNOUR demo details: {type}. {description} Benefits: {benefits} Fees: {fees}. Rate: {rate}. Eligibility: {eligibility}. Limits: {limits}. Terms: {terms} {disclaimer}"
+  },
+  "insights": {
+    "instruction": "Review the signed-in customer's spending for the supplied period. Return up to maxInsights insights about spending categories or recurring payments, most useful first. Do not return budget insights.\n\nUse get_spending_summary for amounts and get_transactions for supporting transactions. Use only figures from the tool results. If you can't support an insight, leave it out. If there is nothing useful to report, return an empty insights array.\n\nReturn only JSON in the same structure as the example, with no other text and no extra fields. Do not copy the example's values.\n- requestId: copy it from this request.\n- type: \"category\" for a spending category, or \"subscriptions\" for recurring payments.\n- title: up to 60 characters.\n- explanation: one or two short sentences in plain language.\n- period: the supplied start and end dates, as YYYY-MM-DD.\n- category: the category name exactly as the tools return it, or null.\n- amountMinor: the amount in AED fils as a whole number, so AED 1,904.81 is 190481. Use null if no amount applies.\n- evidenceIds: 1 to 10 transactionId values from get_transactions that support the insight.\n- nextStep: \"review_spending\" for type category, or \"review_recurring\" for type subscriptions.",
+    "example": {
+      "requestId": "b00d20b3-4308-4bbb-aff5-de963550a5aa",
+      "insights": [
+        {
+          "type": "category",
+          "title": "Shopping",
+          "explanation": "You spent AED 1,904.81 on shopping after refunds.",
+          "period": {
+            "start": "2026-12-01",
+            "end": "2026-12-15"
+          },
+          "category": "Shopping",
+          "amountMinor": 190481,
+          "evidenceIds": [
+            "transaction-id-1",
+            "transaction-id-2"
+          ],
+          "nextStep": "review_spending"
+        }
+      ]
+    }
+  },
+  "recommendation": {
+    "instruction": "Review the supplied insight and call get_eligible_products. Choose at most one suitable product from the results, respecting the supplied priority when products are equally suitable. If the tool returns no eligible products, fails, or none fits the insight, return null. Return JSON with the supplied requestId and productId. NOUR supplies all customer-facing catalogue details and rechecks eligibility before displaying the offer."
+  }
+}
